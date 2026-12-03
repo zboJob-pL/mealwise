@@ -100,12 +100,12 @@ export default async function TodayPage() {
               </div>
               <div>
                 <p className="text-lg font-bold">Brak planu na dziś</p>
-                <p className="text-sm text-muted">Aplikacja ułoży cały tydzień jednym przyciskiem.</p>
+                <p className="text-sm text-muted">Wybierz, od kiedy i na ile dni, a aplikacja ułoży resztę.</p>
               </div>
             </div>
             <div className="p-5 pt-2">
               <Link href="/plan" className={buttonClass("primary", "lg", "w-full")}>
-                Ułóż plan na ten tydzień
+                Ułóż plan
               </Link>
             </div>
           </Card>

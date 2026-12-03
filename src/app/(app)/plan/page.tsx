@@ -1,66 +1,96 @@
 import Link from "next/link";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
-import { addDays, dateRange, formatDayPL, mondayOf, todayPL } from "@/lib/dates";
-import { loadMemberProfiles, loadSnackOptions, loadWeekPlan, portionsForDay } from "@/lib/plan-data";
+import { CalendarDays, History, Sparkles } from "lucide-react";
+import { addDays, dateRange, diffDays, formatDayPL, todayPL } from "@/lib/dates";
+import { loadEntriesBetween, loadMemberProfiles, loadSnackOptions, portionsForDay } from "@/lib/plan-data";
+import { MAX_PLAN_DAYS } from "@/lib/planner";
+import { signedPhotoUrls } from "@/lib/recipes";
 import { requireHousehold } from "@/lib/session";
+import { cn } from "@/lib/cn";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
 import { buttonClass } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { DayCard, cookingFor } from "@/components/plan/day-card";
-import { GeneratePlanButton } from "@/components/plan/plan-controls";
-import { signedPhotoUrls } from "@/lib/recipes";
-import { cn } from "@/lib/cn";
+import { PlanGenerator } from "@/components/plan/plan-generator";
 
 export const metadata = { title: "Plan" };
 
 const MIN_RECIPES = 5;
+const PAST_DAYS = 7;
 
-export default async function PlanPage({ searchParams }: { searchParams: Promise<{ tydzien?: string }> }) {
-  const { tydzien } = await searchParams;
+export default async function PlanPage({ searchParams }: { searchParams: Promise<{ wstecz?: string }> }) {
+  const { wstecz } = await searchParams;
+  const showPast = wstecz === "1";
   const { supabase, household, member } = await requireHousehold();
   const today = todayPL();
-  const monday = mondayOf(tydzien && /^\d{4}-\d{2}-\d{2}$/.test(tydzien) ? tydzien : today);
-  const sunday = addDays(monday, 6);
+  const from = showPast ? addDays(today, -PAST_DAYS) : today;
+  const to = showPast ? addDays(today, -1) : addDays(today, 30);
 
-  const [plan, { count }, members, snacks] = await Promise.all([
-    loadWeekPlan(supabase, household.id, monday),
+  const [entries, { count }, members, snacks] = await Promise.all([
+    loadEntriesBetween(supabase, household.id, from, to),
     supabase.from("recipes").select("id", { count: "exact", head: true }).eq("household_id", household.id),
     loadMemberProfiles(supabase, household.id),
     loadSnackOptions(supabase, household.id),
   ]);
   const recipeCount = count ?? 0;
-  const entries = plan?.entries ?? [];
-  const isPastWeek = sunday < today;
   const photos = await signedPhotoUrls(supabase, entries.map((e) => e.recipe?.photo_path ?? null));
   const cookDays = new Set(entries.flatMap((e) => (e.session ? [e.session.cook_date] : [])));
-  const range = `${formatDayPL(monday, { day: "numeric", month: monday.slice(5, 7) === sunday.slice(5, 7) ? undefined : "long" })} – ${formatDayPL(sunday, { day: "numeric", month: "long" })}`;
+
+  const lastPlanned = entries.length > 0 ? entries[entries.length - 1].date : null;
+  const days = showPast ? dateRange(from, PAST_DAYS) : lastPlanned ? dateRange(today, diffDays(lastPlanned, today) + 1) : [];
+  const nextStart = lastPlanned && !showPast ? addDays(lastPlanned, 1) : today;
+  const defaultStart = diffDays(nextStart, today) > 7 ? today : nextStart;
+  const range =
+    days.length > 0
+      ? `${formatDayPL(days[0], { weekday: "short", day: "numeric", month: "short" })} – ${formatDayPL(days[days.length - 1], { weekday: "short", day: "numeric", month: "short" })}`
+      : undefined;
+
+  const generator = (
+    <PlanGenerator
+      today={today}
+      defaultStart={defaultStart}
+      plannedUntil={showPast ? null : lastPlanned}
+      cookEveryDays={household.cook_every_days}
+    />
+  );
 
   return (
     <>
       <PageHeader
-        title="Plan"
+        title={showPast ? "Poprzednie dni" : "Plan"}
         subtitle={range}
+        back={showPast ? { href: "/plan", label: "Plan" } : undefined}
         action={
-          <div className="flex items-center gap-1">
-            <Link href={`/plan?tydzien=${addDays(monday, -7)}`} className={buttonClass("ghost", "icon")} aria-label="Poprzedni tydzień">
-              <ChevronLeft className="size-5" />
-            </Link>
-            {monday !== mondayOf(today) ? (
-              <Link href="/plan" className={buttonClass("secondary", "sm")}>
-                Ten tydzień
-              </Link>
-            ) : null}
-            <Link href={`/plan?tydzien=${addDays(monday, 7)}`} className={buttonClass("ghost", "icon")} aria-label="Następny tydzień">
-              <ChevronRight className="size-5" />
-            </Link>
-          </div>
+          !showPast && lastPlanned ? (
+            <a href="#nowy-plan" className={buttonClass("primary", "sm")}>
+              <Sparkles className="size-4" />
+              Nowy plan
+            </a>
+          ) : undefined
         }
       />
 
-      {entries.length === 0 ? (
-        isPastWeek ? (
-          <EmptyState icon={CalendarDays} title="Brak planu na ten tydzień" />
-        ) : recipeCount < MIN_RECIPES ? (
+      {showPast ? (
+        entries.length === 0 ? (
+          <EmptyState icon={History} title="Brak planu w ostatnich dniach" />
+        ) : (
+          <div className="space-y-4">
+            {days.map((date) => (
+              <DayCard
+                key={date}
+                date={date}
+                entries={entries.filter((e) => e.date === date)}
+                cooking={cookingFor(date, entries)}
+                today={today}
+                portions={portionsForDay(date, entries, members, snacks)}
+                photos={photos}
+                meId={member.id}
+              />
+            ))}
+          </div>
+        )
+      ) : days.length === 0 ? (
+        recipeCount < MIN_RECIPES ? (
           <EmptyState
             icon={CalendarDays}
             title="Najpierw dodaj kilka przepisów"
@@ -74,29 +104,31 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             pojemnika, kolacji i śniadań.
           </EmptyState>
         ) : (
-          <EmptyState
-            icon={CalendarDays}
-            title="Ułóż plan jednym przyciskiem"
-            action={<GeneratePlanButton week={monday} label="Ułóż plan" />}
-          >
-            Gotowanie co {household.cook_every_days === 1 ? "dzień" : `${household.cook_every_days} dni`}, obiady do pracy
-            tylko z dań do pojemnika, bez powtórek z ostatnich tygodni.
-          </EmptyState>
+          <Card className="p-4">
+            <h2 className="mb-1 text-lg font-bold">Ułóż plan</h2>
+            <p className="mb-4 text-sm text-muted">
+              Wybierz dzień startu i na ile dni robisz zakupy. Obiady do pracy tylko z dań do pojemnika, bez powtórek z
+              ostatnich dni.
+            </p>
+            {generator}
+          </Card>
         )
       ) : (
         <div className="space-y-4">
-          <nav aria-label="Dni tygodnia" className="sticky top-0 z-10 -mx-4 bg-bg/90 px-4 py-2 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0">
-            <ol className="grid grid-cols-7 gap-1.5">
-              {dateRange(monday, 7).map((date) => {
+          <nav
+            aria-label="Dni planu"
+            className="sticky top-0 z-10 -mx-4 bg-bg/90 px-4 py-2 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0"
+          >
+            <ol className="no-scrollbar flex gap-1.5 overflow-x-auto">
+              {days.map((date) => {
                 const isToday = date === today;
                 return (
-                  <li key={date}>
+                  <li key={date} className="min-w-12 flex-1">
                     <a
                       href={`#dzien-${date}`}
                       className={cn(
                         "flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold transition-colors",
                         isToday ? "bg-accent text-accent-fg shadow-accent" : "bg-surface text-fg shadow-soft",
-                        date < today && !isToday && "opacity-50",
                       )}
                     >
                       <span className={cn("uppercase", isToday ? "text-accent-fg/80" : "text-muted")}>
@@ -105,7 +137,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <span className="text-base font-extrabold tabular-nums">{Number(date.slice(8))}</span>
                       <span
                         aria-label={cookDays.has(date) ? "gotowanie" : undefined}
-                        className={cn("size-1.5 rounded-full", cookDays.has(date) ? (isToday ? "bg-accent-fg" : "bg-accent") : "bg-transparent")}
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          cookDays.has(date) ? (isToday ? "bg-accent-fg" : "bg-accent") : "bg-transparent",
+                        )}
                       />
                     </a>
                   </li>
@@ -113,26 +148,30 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               })}
             </ol>
           </nav>
-          {dateRange(monday, 7).map((date) => (
+          {days.map((date) => (
             <DayCard
               key={date}
               date={date}
               entries={entries.filter((e) => e.date === date)}
               cooking={cookingFor(date, entries)}
               today={today}
-              planId={plan?.id}
               editable
               portions={portionsForDay(date, entries, members, snacks)}
               photos={photos}
               meId={member.id}
             />
           ))}
-          {!isPastWeek ? (
-            <div className="flex flex-col items-start gap-1 pt-2">
-              <GeneratePlanButton week={monday} label="Ułóż od nowa" variant="secondary" />
-              <p className="text-xs text-muted">Zablokowane dni i miniony czas zostają bez zmian.</p>
-            </div>
-          ) : null}
+          <Card id="nowy-plan" className="scroll-mt-24 p-4">
+            <h2 className="mb-1 text-lg font-bold">Nowy plan</h2>
+            <p className="mb-4 text-sm text-muted">
+              Np. w czwartek na 3, 5 albo 7 dni (do {MAX_PLAN_DAYS}). Zablokowane dni zostają bez zmian.
+            </p>
+            {generator}
+          </Card>
+          <Link href="/plan?wstecz=1" className="flex min-h-11 items-center justify-center gap-1.5 text-sm font-medium text-muted">
+            <History className="size-4" />
+            Poprzednie dni
+          </Link>
         </div>
       )}
     </>

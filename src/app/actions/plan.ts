@@ -1,9 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { addDays, diffDays, mondayOf, todayPL } from "@/lib/dates";
-import { generatePlan, suggestAlternatives, type PlanEntry, type PlanSlot } from "@/lib/planner";
-import { loadHistory, loadPlannerRecipes } from "@/lib/plan-data";
+import { addDays, diffDays, todayPL } from "@/lib/dates";
+import { MAX_PLAN_DAYS, generatePlan, suggestAlternatives, type PlanEntry, type PlanSlot } from "@/lib/planner";
+import { loadEntriesBetween, loadHistory, loadPlannerRecipes } from "@/lib/plan-data";
 import { requireHousehold } from "@/lib/session";
 
 const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -13,55 +13,44 @@ function revalidate() {
   revalidatePath("/");
 }
 
-/** Układa (lub układa od nowa) plan tygodnia od dziś albo od poniedziałku, jeśli tydzień jest w przyszłości. */
-export async function generateWeekPlan(formData: FormData): Promise<{ error?: string; warnings?: string[] }> {
+
+/**
+ * Układa plan od wybranego dnia na wybraną liczbę dni (np. od czwartku na 3, 5 albo 7 dni).
+ * Zablokowane dni zostają, reszta dni w zakresie jest układana od nowa.
+ */
+export async function generatePlanRange(
+  startDate: string,
+  days: number,
+): Promise<{ error?: string; warnings?: string[] }> {
   const { supabase, household } = await requireHousehold();
-  const monday = mondayOf(dateSchema.parse(formData.get("week")));
-  const sunday = addDays(monday, 6);
+  const parsed = z
+    .object({ start: dateSchema, days: z.number().int().min(1).max(MAX_PLAN_DAYS) })
+    .safeParse({ start: startDate, days });
+  if (!parsed.success) return { error: `Plan może mieć od 1 do ${MAX_PLAN_DAYS} dni.` };
   const today = todayPL();
-  if (sunday < today) return { error: "Nie można układać planu na miniony tydzień." };
-  const from = monday > today ? monday : today;
+  const from = parsed.data.start < today ? today : parsed.data.start;
+  const to = addDays(parsed.data.start, parsed.data.days - 1);
+  if (to < today) return { error: "Nie można układać planu na miniony czas." };
 
-  let { data: plan } = await supabase
-    .from("meal_plans")
-    .select("id")
-    .eq("household_id", household.id)
-    .eq("start_date", monday)
-    .maybeSingle();
-  if (!plan) {
-    const ins = await supabase
-      .from("meal_plans")
-      .insert({ household_id: household.id, start_date: monday, end_date: sunday })
-      .select("id")
-      .single();
-    if (ins.error || !ins.data) return { error: "Nie udało się utworzyć planu." };
-    plan = ins.data;
-  }
-
-  const [recipes, history, { data: lockedRows }] = await Promise.all([
+  const [recipes, history, lockedRows] = await Promise.all([
     loadPlannerRecipes(supabase, household.id),
     loadHistory(supabase, household.id, from),
-    supabase
-      .from("meal_plan_entries")
-      .select("date, slot, recipe_id, session:cooking_sessions(cook_date)")
-      .eq("plan_id", plan.id)
-      .eq("locked", true)
-      .gte("date", from),
+    loadEntriesBetween(supabase, household.id, from, to).then((rows) => rows.filter((r) => r.locked)),
   ]);
 
-  const locked: PlanEntry[] = (lockedRows ?? [])
-    .filter((e) => e.recipe_id)
+  const locked: PlanEntry[] = lockedRows
+    .filter((e) => e.recipe_id && e.slot !== "przekaska")
     .map((e) => ({
       date: e.date,
       slot: e.slot as PlanSlot,
       recipeId: e.recipe_id!,
-      cookDate: (e.session as unknown as { cook_date: string } | null)?.cook_date ?? null,
+      cookDate: e.session?.cook_date ?? null,
     }));
 
   const seed = Math.floor(Math.random() * 2 ** 31);
   const result = generatePlan({
     startDate: from,
-    days: diffDays(sunday, from) + 1,
+    days: diffDays(to, from) + 1,
     cookEveryDays: household.cook_every_days,
     maxPrepMinutes: household.max_prep_minutes,
     recipes,
@@ -71,9 +60,10 @@ export async function generateWeekPlan(formData: FormData): Promise<{ error?: st
   });
 
   const lockedKeys = new Set(locked.map((e) => `${e.date}|${e.slot}`));
-  const { error } = await supabase.rpc("replace_plan_entries", {
-    p_plan: plan.id,
+  const { error } = await supabase.rpc("plan_range", {
+    p_household: household.id,
     p_from: from,
+    p_to: to,
     p_seed: seed,
     p_sessions: result.sessions.map((d) => ({ cook_date: d })),
     p_entries: result.entries
@@ -148,12 +138,13 @@ export async function swapEntry(entryId: string, recipeId: string): Promise<{ er
   return {};
 }
 
-export async function setDayLocked(planId: string, date: string, locked: boolean) {
-  const { supabase } = await requireHousehold();
+export async function setDayLocked(date: string, locked: boolean) {
+  const { supabase, household } = await requireHousehold();
+  const { data: plans } = await supabase.from("meal_plans").select("id").eq("household_id", household.id);
   await supabase
     .from("meal_plan_entries")
     .update({ locked })
-    .eq("plan_id", z.uuid().parse(planId))
+    .in("plan_id", (plans ?? []).map((p) => p.id))
     .eq("date", dateSchema.parse(date));
   revalidate();
 }

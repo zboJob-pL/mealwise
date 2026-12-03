@@ -28,7 +28,6 @@ export type PlanEntryRow = {
   } | null;
 };
 
-export type WeekPlan = { id: string; start_date: string; end_date: string; entries: PlanEntryRow[] } | null;
 
 export async function loadPlannerRecipes(supabase: SupabaseClient, householdId: string): Promise<PlannerRecipe[]> {
   const { data } = await supabase
@@ -44,24 +43,6 @@ export async function loadPlannerRecipes(supabase: SupabaseClient, householdId: 
     mealTypes: r.meal_types,
     ingredientIds: (r.recipe_ingredients ?? []).map((ri: { ingredient_id: string }) => ri.ingredient_id),
   }));
-}
-
-export async function loadWeekPlan(supabase: SupabaseClient, householdId: string, monday: string): Promise<WeekPlan> {
-  const { data: plan } = await supabase
-    .from("meal_plans")
-    .select("id, start_date, end_date")
-    .eq("household_id", householdId)
-    .eq("start_date", monday)
-    .maybeSingle();
-  if (!plan) return null;
-  const { data: entries } = await supabase
-    .from("meal_plan_entries")
-    .select(
-      "id, date, slot, locked, recipe_id, session:cooking_sessions(cook_date), recipe:recipes(id, name, kcal_per_serving, protein_per_serving, fat_per_serving, carbs_per_serving, prep_minutes, fits_container, servings, total_grams, photo_path, tags)",
-    )
-    .eq("plan_id", plan.id)
-    .order("date");
-  return { ...plan, entries: (entries ?? []) as unknown as PlanEntryRow[] };
 }
 
 /** Wpisy z dowolnych planów gospodarstwa w zakresie dat (np. dziś i jutro, historia). */

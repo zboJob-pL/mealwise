@@ -242,3 +242,6 @@ export function slotOrder(slot: string) {
 }
 
 export { addDays };
+
+/** Najdłuższy plan układany jednym przyciskiem (dni). */
+export const MAX_PLAN_DAYS = 14;

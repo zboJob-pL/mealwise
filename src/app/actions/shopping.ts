@@ -36,10 +36,22 @@ type EntryRow = {
   } | null;
 };
 
-/** scope "plan": wszystkie posiłki od dziś na 2 tygodnie; "session": najbliższa sesja gotowania. */
+/** scope "plan": dni ostatnio ułożonego planu (od dziś); "session": najbliższa sesja gotowania. */
 export async function generateShoppingList(scope: "plan" | "session"): Promise<{ error?: string; count?: number }> {
   const { supabase, household, listId } = await activeList();
   const today = todayPL();
+
+  // Zakres ostatnio ułożonego planu, który jeszcze trwa (np. czwartek–sobota).
+  const { data: lastPlan } = await supabase
+    .from("meal_plans")
+    .select("start_date, end_date")
+    .eq("household_id", household.id)
+    .gte("end_date", today)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const rangeFrom = lastPlan && lastPlan.start_date > today ? lastPlan.start_date : today;
+  const rangeTo = lastPlan?.end_date ?? addDays(today, 13);
 
   const [{ data }, { count: eaters }] = await Promise.all([
     supabase
@@ -48,8 +60,8 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
         "date, session:cooking_sessions(cook_date), recipe:recipes(servings, recipe_ingredients(amount, unit, ingredient:ingredients(id, name, department, default_unit, unit_conversions(unit, grams)))), plan:meal_plans!inner(household_id)",
       )
       .eq("plan.household_id", household.id)
-      .gte("date", today)
-      .lte("date", addDays(today, 13)),
+      .gte("date", scope === "plan" ? rangeFrom : today)
+      .lte("date", scope === "plan" ? rangeTo : addDays(today, 13)),
     supabase.from("household_members").select("id", { count: "exact", head: true }).eq("household_id", household.id),
   ]);
   let entries = ((data ?? []) as unknown as EntryRow[]).filter((e) => e.recipe);
