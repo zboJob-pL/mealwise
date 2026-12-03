@@ -1,8 +1,7 @@
 "use client";
 import { useMemo, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeftRight, Check, ChevronLeft, Cookie, Loader2, Minus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronLeft, Cookie, Loader2, Minus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { DEPARTMENTS } from "@/lib/departments";
 import { parseDecimal } from "@/lib/parse";
@@ -30,6 +29,7 @@ import {
   type FoodCatalog,
 } from "@/lib/local/plan";
 import { Button } from "@/components/ui/button";
+import { Sheet } from "@/components/ui/sheet";
 import { Field, Input, Select } from "@/components/ui/field";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
 import { OffSearch } from "@/components/food/off-search";
@@ -46,28 +46,6 @@ export const SLOT_LABELS: Record<MealSlot, string> = {
 const SLOT_TO: Record<MealSlot, string> = { sniadanie: "śniadania", obiad: "obiadu", kolacja: "kolacji", przekaska: "przekąsek" };
 
 export const SNACK_PLACES = ["Po śniadaniu", "Po obiedzie", "Wieczorem"] as const;
-
-function Sheet({ title, onClose, children }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
-  // poza kartą dnia (nie w środku <p> ani linku)
-  return createPortal(
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" onClick={onClose}>
-      <div
-        className="pb-safe flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-3xl bg-surface shadow-2xl sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-      >
-        <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-5">
-          <h3 className="min-w-0 text-lg font-bold leading-snug">{title}</h3>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Zamknij" className="shrink-0">
-            <X className="size-5" />
-          </Button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5">{children}</div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
 
 /** Wiersz dopisanej rzeczy (produkt, przepis, przekąska) w posiłku. */
 export function ItemRow({
@@ -633,7 +611,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 /** Własne gotowe jedzenie (baton, jogurt, kanapka ze sklepu): wartości z etykiety na sztukę albo na 100 g. */
-function OwnFoodForm({ initialName, onCreated }: { initialName: string; onCreated: (id: string, name: string, unit: string) => void }) {
+export function OwnFoodForm({ initialName, onCreated }: { initialName: string; onCreated: (id: string, name: string, unit: string) => void }) {
   const household = usePlanHousehold();
   const [form, setForm] = useState({
     name: initialName,
