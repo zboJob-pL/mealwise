@@ -6,16 +6,17 @@ export const supabaseKey =
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseKey);
 
-export function siteUrl(fallbackOrigin?: string) {
-  return (process.env.NEXT_PUBLIC_SITE_URL || fallbackOrigin || "http://localhost:3000").replace(/\/$/, "");
+/** Adres podglądu albo konkretnego wdrożenia Vercela (chroniony logowaniem do Vercela). */
+function isVercelPreview(host: string) {
+  return host.endsWith(".vercel.app") && (host.includes("-git-") || /-[a-z0-9]{9}-/.test(host));
 }
 
 /**
- * Adres do linków dla innych osób (np. zaproszeń). Nigdy adres podglądu/wdrożenia z Vercela,
- * bo te są chronione logowaniem do Vercela: najpierw NEXT_PUBLIC_SITE_URL, potem domena
- * produkcyjna projektu (zmienna systemowa Vercela), na końcu bieżący adres.
+ * Adres do linków dla innych osób (np. zaproszeń): adres, pod którym aplikacja jest otwarta,
+ * a gdy to chroniony adres podglądu Vercela, domena produkcyjna projektu (zmienna systemowa Vercela).
  */
-export function publicSiteUrl(fallbackOrigin: string) {
+export function publicSiteUrl(origin: string) {
   const prod = process.env.NEXT_PUBLIC_VERCEL_PROJECT_PRODUCTION_URL;
-  return (process.env.NEXT_PUBLIC_SITE_URL || (prod ? `https://${prod}` : "") || fallbackOrigin).replace(/\/$/, "");
+  const host = new URL(origin).hostname;
+  return (isVercelPreview(host) && prod ? `https://${prod}` : origin).replace(/\/$/, "");
 }
