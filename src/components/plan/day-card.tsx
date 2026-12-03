@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChefHat, Microwave } from "lucide-react";
+import { ChefHat, Cookie, Microwave } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { diffDays, formatDayPL } from "@/lib/dates";
 import type { PlanEntryRow } from "@/lib/plan-data";
@@ -140,9 +140,50 @@ export function DayCard({
             </li>
           );
         })}
+        {showPortions ? <SnackRow portions={portions} meId={meId} /> : null}
       </ul>
-      {portions && portions.some((p) => p.targets || p.snacks.length) ? <PortionSummary portions={portions} /> : null}
+      {portions && portions.some((p) => p.targets) ? <PortionSummary portions={portions} /> : null}
     </Card>
+  );
+}
+
+/** Przekąska jak zwykły posiłek: najwyżej jedna dziennie na osobę, tylko gdy brakuje do celu. */
+function SnackRow({ portions, meId }: { portions: MemberDay[]; meId?: string }) {
+  const withSnack = portions.filter((p) => p.snacks.length > 0);
+  const first = withSnack[0]?.snacks[0];
+  const sameForAll = first && withSnack.length === portions.length && withSnack.every((p) => p.snacks[0].id === first.id);
+  return (
+    <li className="flex items-center gap-3 rounded-2xl p-2">
+      <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-muted">
+        <Cookie className="size-6" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-accent">Przekąska</p>
+        {withSnack.length === 0 ? (
+          <p className="text-sm text-muted">Nie trzeba, posiłki wystarczą</p>
+        ) : sameForAll ? (
+          <>
+            <p className="font-semibold leading-snug">
+              {first.name} <span className="font-normal text-muted">{first.amount}</span>
+            </p>
+            <p className="mt-0.5 text-xs text-muted">
+              <span className="font-semibold text-fg/80">{first.kcal} kcal</span> · {first.protein} g białka
+            </p>
+          </>
+        ) : (
+          <ul className="mt-0.5 space-y-0.5 text-sm">
+            {portions.map((p) => {
+              const s = p.snacks[0];
+              return (
+                <li key={p.memberId} className={cn(p.memberId === meId ? "font-semibold" : "text-muted")}>
+                  {p.name}: {s ? `${s.name} ${s.amount}` : "bez przekąski"}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </li>
   );
 }
 
@@ -150,7 +191,6 @@ function PortionSummary({ portions }: { portions: MemberDay[] }) {
   return (
     <div className="space-y-3 border-t border-border px-4 py-3.5">
       {portions.map((p) => {
-        const snacks = groupSnacks(p.snacks);
         const pct = p.targets ? Math.min(100, Math.round((p.total.kcal / p.targets.kcal) * 100)) : 0;
         return (
           <div key={p.memberId}>
@@ -170,22 +210,11 @@ function PortionSummary({ portions }: { portions: MemberDay[] }) {
                 <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
               </div>
             ) : null}
-            {snacks.length > 0 ? <p className="mt-1 text-xs text-muted">Przekąski: {snacks.join(", ")}</p> : null}
           </div>
         );
       })}
     </div>
   );
-}
-
-function groupSnacks(snacks: MemberDay["snacks"]) {
-  const counts = new Map<string, { label: string; n: number }>();
-  for (const s of snacks) {
-    const c = counts.get(s.id) ?? { label: `${s.name} ${s.amount}`, n: 0 };
-    c.n++;
-    counts.set(s.id, c);
-  }
-  return [...counts.values()].map((c) => (c.n > 1 ? `${c.label} ×${c.n}` : c.label));
 }
 
 /** Co ugotować w danym dniu: dania z sesji, której dniem gotowania jest `date`. */

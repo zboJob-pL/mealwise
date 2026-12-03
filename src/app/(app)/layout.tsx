@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { requireHousehold } from "@/lib/session";
 import { SideNav, TabBar } from "@/components/app-nav";
 import { SetupNotice } from "@/components/setup-notice";
+import { BackgroundRefresh } from "@/components/background-refresh";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   if (!isSupabaseConfigured) {
@@ -23,6 +24,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="mx-auto max-w-3xl">{children}</div>
       </div>
       <TabBar />
+      <BackgroundRefresh />
     </div>
   );
 }

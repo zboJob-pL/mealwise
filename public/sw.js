@@ -2,9 +2,14 @@
 // - statyczne zasoby Next.js: cache-first (mają hasz w nazwie)
 // - strony: network-first, przy braku sieci ostatnia zapisana wersja albo /offline
 // Zapytania do Supabase i akcje serwerowe (POST) nie są cache'owane.
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `mealwise-static-${VERSION}`;
 const PAGE_CACHE = `mealwise-pages-${VERSION}`;
+// Zdjęcia przepisów: adresy z Supabase są podpisywane przy każdym wyświetleniu (zmienia się token),
+// więc bez tego telefon pobierałby te same zdjęcia za każdym razem. Klucz = ścieżka bez tokenu.
+const PHOTO_CACHE = "mealwise-photos";
+const PHOTO_PATH = "/storage/v1/object/sign/recipe-photos/";
+const PHOTO_LIMIT = 120;
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {
@@ -17,7 +22,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => ![STATIC_CACHE, PAGE_CACHE].includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => ![STATIC_CACHE, PAGE_CACHE, PHOTO_CACHE].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -26,6 +31,10 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (url.hostname.endsWith(".supabase.co") && url.pathname.startsWith(PHOTO_PATH)) {
+    event.respondWith(cachedPhoto(request, url));
+    return;
+  }
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
@@ -59,3 +68,18 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+async function cachedPhoto(request, url) {
+  const key = url.origin + url.pathname;
+  const cache = await caches.open(PHOTO_CACHE);
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  // Storage Supabase obsługuje CORS: zwykła odpowiedź pozwala sprawdzić status i nie zapisać błędu.
+  const res = await fetch(url.href, { mode: "cors", credentials: "omit" }).catch(() => fetch(request));
+  if (res.ok) {
+    await cache.put(key, res.clone());
+    const keys = await cache.keys();
+    if (keys.length > PHOTO_LIMIT) await Promise.all(keys.slice(0, keys.length - PHOTO_LIMIT).map((k) => cache.delete(k)));
+  }
+  return res;
+}

@@ -28,6 +28,7 @@ export function TabBar() {
             <li key={href} className={cn("min-w-0", active ? "flex-[1.6]" : "flex-1")}>
               <Link
                 href={href}
+                prefetch
                 className={cn(
                   "flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-all duration-200",
                   active ? "bg-accent text-accent-fg shadow-accent" : "text-muted active:bg-surface-2",
@@ -66,6 +67,7 @@ export function SideNav({ householdName }: { householdName: string }) {
             <li key={href}>
               <Link
                 href={href}
+                prefetch
                 className={cn(
                   "flex items-center gap-3 rounded-full px-4 py-3 text-[15px] font-semibold transition",
                   active ? "bg-accent text-accent-fg shadow-accent" : "text-muted hover:bg-surface-2 hover:text-fg",
