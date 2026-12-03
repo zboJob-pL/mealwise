@@ -23,6 +23,8 @@ export type PlanEntryRow = {
     fits_container: boolean;
     servings: number;
     total_grams: number;
+    photo_path: string | null;
+    tags: string[];
   } | null;
 };
 
@@ -55,7 +57,7 @@ export async function loadWeekPlan(supabase: SupabaseClient, householdId: string
   const { data: entries } = await supabase
     .from("meal_plan_entries")
     .select(
-      "id, date, slot, locked, recipe_id, session:cooking_sessions(cook_date), recipe:recipes(id, name, kcal_per_serving, protein_per_serving, fat_per_serving, carbs_per_serving, prep_minutes, fits_container, servings, total_grams)",
+      "id, date, slot, locked, recipe_id, session:cooking_sessions(cook_date), recipe:recipes(id, name, kcal_per_serving, protein_per_serving, fat_per_serving, carbs_per_serving, prep_minutes, fits_container, servings, total_grams, photo_path, tags)",
     )
     .eq("plan_id", plan.id)
     .order("date");
@@ -67,7 +69,7 @@ export async function loadEntriesBetween(supabase: SupabaseClient, householdId: 
   const { data } = await supabase
     .from("meal_plan_entries")
     .select(
-      "id, date, slot, locked, recipe_id, session:cooking_sessions(cook_date), recipe:recipes(id, name, kcal_per_serving, protein_per_serving, fat_per_serving, carbs_per_serving, prep_minutes, fits_container, servings, total_grams), plan:meal_plans!inner(household_id)",
+      "id, date, slot, locked, recipe_id, session:cooking_sessions(cook_date), recipe:recipes(id, name, kcal_per_serving, protein_per_serving, fat_per_serving, carbs_per_serving, prep_minutes, fits_container, servings, total_grams, photo_path, tags), plan:meal_plans!inner(household_id)",
     )
     .eq("plan.household_id", householdId)
     .gte("date", from)

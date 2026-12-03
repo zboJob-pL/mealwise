@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/empty-state";
 import { buttonClass } from "@/components/ui/button";
 import { DayCard, cookingFor } from "@/components/plan/day-card";
 import { GeneratePlanButton } from "@/components/plan/plan-controls";
+import { signedPhotoUrls } from "@/lib/recipes";
+import { cn } from "@/lib/cn";
 
 export const metadata = { title: "Plan" };
 
@@ -15,7 +17,7 @@ const MIN_RECIPES = 5;
 
 export default async function PlanPage({ searchParams }: { searchParams: Promise<{ tydzien?: string }> }) {
   const { tydzien } = await searchParams;
-  const { supabase, household } = await requireHousehold();
+  const { supabase, household, member } = await requireHousehold();
   const today = todayPL();
   const monday = mondayOf(tydzien && /^\d{4}-\d{2}-\d{2}$/.test(tydzien) ? tydzien : today);
   const sunday = addDays(monday, 6);
@@ -29,6 +31,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const recipeCount = count ?? 0;
   const entries = plan?.entries ?? [];
   const isPastWeek = sunday < today;
+  const photos = await signedPhotoUrls(supabase, entries.map((e) => e.recipe?.photo_path ?? null));
+  const cookDays = new Set(entries.flatMap((e) => (e.session ? [e.session.cook_date] : [])));
   const range = `${formatDayPL(monday, { day: "numeric", month: monday.slice(5, 7) === sunday.slice(5, 7) ? undefined : "long" })} – ${formatDayPL(sunday, { day: "numeric", month: "long" })}`;
 
   return (
@@ -80,7 +84,35 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </EmptyState>
         )
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
+          <nav aria-label="Dni tygodnia" className="sticky top-0 z-10 -mx-4 bg-bg/90 px-4 py-2 backdrop-blur md:static md:mx-0 md:bg-transparent md:px-0">
+            <ol className="grid grid-cols-7 gap-1.5">
+              {dateRange(monday, 7).map((date) => {
+                const isToday = date === today;
+                return (
+                  <li key={date}>
+                    <a
+                      href={`#dzien-${date}`}
+                      className={cn(
+                        "flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-semibold transition-colors",
+                        isToday ? "bg-accent text-accent-fg shadow-accent" : "bg-surface text-fg shadow-soft",
+                        date < today && !isToday && "opacity-50",
+                      )}
+                    >
+                      <span className={cn("uppercase", isToday ? "text-accent-fg/80" : "text-muted")}>
+                        {formatDayPL(date, { weekday: "short" }).replace(".", "")}
+                      </span>
+                      <span className="text-base font-extrabold tabular-nums">{Number(date.slice(8))}</span>
+                      <span
+                        aria-label={cookDays.has(date) ? "gotowanie" : undefined}
+                        className={cn("size-1.5 rounded-full", cookDays.has(date) ? (isToday ? "bg-accent-fg" : "bg-accent") : "bg-transparent")}
+                      />
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
           {dateRange(monday, 7).map((date) => (
             <DayCard
               key={date}
@@ -91,6 +123,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               planId={plan?.id}
               editable
               portions={portionsForDay(date, entries, members, snacks)}
+              photos={photos}
+              meId={member.id}
             />
           ))}
           {!isPastWeek ? (
