@@ -46,11 +46,13 @@ export async function updateHousehold(_: ActionState, formData: FormData): Promi
       name: nameSchema,
       cookEveryDays: z.coerce.number().int().min(1).max(7),
       maxPrepMinutes: z.coerce.number().int().min(5).max(240),
+      snacksPerDay: z.coerce.number().int().min(0).max(3),
     })
     .safeParse({
       name: formData.get("name"),
       cookEveryDays: formData.get("cookEveryDays"),
       maxPrepMinutes: formData.get("maxPrepMinutes"),
+      snacksPerDay: formData.get("snacksPerDay") ?? 1,
     });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
@@ -60,10 +62,13 @@ export async function updateHousehold(_: ActionState, formData: FormData): Promi
       name: parsed.data.name,
       cook_every_days: parsed.data.cookEveryDays,
       max_prep_minutes: parsed.data.maxPrepMinutes,
+      snacks_per_day: parsed.data.snacksPerDay,
     })
     .eq("id", household.id);
   if (error) return { error: "Nie udało się zapisać ustawień." };
   revalidatePath("/ustawienia");
+  revalidatePath("/plan");
+  revalidatePath("/");
   return { ok: true };
 }
 

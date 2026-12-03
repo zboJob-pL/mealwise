@@ -32,7 +32,7 @@ export default async function TodayPage() {
   const todayLabel = new Intl.DateTimeFormat("pl-PL", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const progress = Math.min(100, Math.round((recipeCount / RECIPES_FOR_GOOD_PLAN) * 100));
   const hasPlan = entries.some((e) => e.date <= tomorrow);
-  const todayPortions = portionsForDay(todayDate, entries, members, snacks);
+  const todayPortions = portionsForDay(todayDate, entries, members, snacks, household.snacks_per_day);
   const mine = todayPortions.find((p) => p.memberId === member.id);
   const cookingToday = cookingFor(todayDate, entries);
 
@@ -87,9 +87,10 @@ export default async function TodayPage() {
               entries={entries.filter((e) => e.date === date)}
               cooking={cookingFor(date, entries)}
               today={todayDate}
-              portions={portionsForDay(date, entries, members, snacks)}
+              portions={portionsForDay(date, entries, members, snacks, household.snacks_per_day)}
               photos={photos}
               meId={member.id}
+              snackSlots={household.snacks_per_day}
             />
           ))
         ) : (

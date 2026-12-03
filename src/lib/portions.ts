@@ -1,6 +1,6 @@
 /**
  * Wszyscy domownicy jedzą te same porcje. Brakujące kcal i białko do celu każdej osoby
- * uzupełnia najwyżej jedna przekąska dziennie (np. skyr), jak zwykły posiłek w planie.
+ * uzupełniają przekąski między posiłkami (np. skyr), najwyżej tyle, ile ustawiono w gospodarstwie.
  */
 import type { Macros } from "./nutrition";
 
@@ -38,12 +38,18 @@ const KCAL_TOLERANCE = 150;
 const KCAL_OVERSHOOT = 100;
 
 /**
- * Jedna przekąska dziennie na osobę, jak zwykły posiłek. Większość kcal ma pochodzić z posiłków,
- * więc nie dokładamy kilku przekąsek: mały niedobór zostaje.
+ * Następna przekąska dnia (zwykły posiłek między posiłkami, ich liczba to ustawienie gospodarstwa).
+ * Większość kcal ma pochodzić z posiłków: przekąski są różne, a mały niedobór zostaje.
  */
-export function pickSnack(kcalGap: number, proteinGap: number, options: SnackOption[]): SnackOption | null {
+export function pickSnack(
+  kcalGap: number,
+  proteinGap: number,
+  options: SnackOption[],
+  used: SnackOption[] = [],
+): SnackOption | null {
   if (kcalGap <= KCAL_TOLERANCE && proteinGap <= PROTEIN_TOLERANCE_G) return null;
-  const usable = options.filter((s) => s.kcal > 0);
+  // różne przekąski w ciągu dnia, nie kilka razy to samo
+  const usable = options.filter((s) => s.kcal > 0 && !used.some((u) => u.id === s.id));
   const fitting = usable.filter((s) => s.kcal <= Math.max(kcalGap, 0) + KCAL_OVERSHOOT);
   if (fitting.length === 0) return null;
   if (proteinGap > PROTEIN_TOLERANCE_G) {
@@ -54,7 +60,12 @@ export function pickSnack(kcalGap: number, proteinGap: number, options: SnackOpt
   return [...fitting].sort((a, b) => Math.abs(kcalGap - a.kcal) - Math.abs(kcalGap - b.kcal) || b.protein - a.protein)[0];
 }
 
-export function planDay(meals: DayMeal[], members: MemberInput[], snackOptions: SnackOption[]): MemberDay[] {
+export function planDay(
+  meals: DayMeal[],
+  members: MemberInput[],
+  snackOptions: SnackOption[],
+  maxSnacks = 1,
+): MemberDay[] {
   const mealRows = meals.map((m) => ({
     slot: m.slot,
     recipeId: m.recipeId,
@@ -67,10 +78,16 @@ export function planDay(meals: DayMeal[], members: MemberInput[], snackOptions: 
 
   return members.map((member) => {
     const t = member.targets;
-    const snack = t && meals.length > 0 ? pickSnack(t.kcal - mealKcal, t.protein - mealProtein, snackOptions) : null;
-    const snacks = snack ? [snack] : [];
-    const kcal = mealKcal + (snack?.kcal ?? 0);
-    const protein = mealProtein + (snack?.protein ?? 0);
+    const snacks: SnackOption[] = [];
+    let kcal = mealKcal;
+    let protein = mealProtein;
+    while (t && meals.length > 0 && snacks.length < maxSnacks) {
+      const snack = pickSnack(t.kcal - kcal, t.protein - protein, snackOptions, snacks);
+      if (!snack) break;
+      snacks.push(snack);
+      kcal += snack.kcal;
+      protein += snack.protein;
+    }
 
     return {
       memberId: member.id,

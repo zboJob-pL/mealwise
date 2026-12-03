@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { ChefHat, Cookie, Microwave } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -25,6 +26,7 @@ export function DayCard({
   portions,
   photos = {},
   meId,
+  snackSlots = 1,
 }: {
   date: string;
   entries: PlanEntryRow[];
@@ -35,6 +37,8 @@ export function DayCard({
   photos?: Record<string, string>;
   /** id zalogowanego domownika: jego porcja jest wyróżniona */
   meId?: string;
+  /** ile wierszy przekąsek między posiłkami (ustawienie gospodarstwa) */
+  snackSlots?: number;
 }) {
   const isToday = date === today;
   const isPast = date < today;
@@ -82,76 +86,79 @@ export function DayCard({
       ) : null}
 
       <ul className="space-y-1 p-2">
-        {SLOTS.map((slot) => {
+        {SLOTS.map((slot, slotIndex) => {
           const entry = entries.find((e) => e.slot === slot.id);
           const recipe = entry?.recipe;
           const mine = showPortions
             ? (portions.find((p) => p.memberId === meId) ?? portions[0]).meals.find((m) => m.slot === slot.id)
             : undefined;
           return (
-            <li key={slot.id} className="flex items-center gap-3 rounded-2xl p-2">
-              {recipe ? (
-                <Link href={`/przepisy/${recipe.id}`} className="shrink-0">
-                  <RecipeThumb
-                    name={recipe.name}
-                    tags={recipe.tags}
-                    photoUrl={recipe.photo_path ? photos[recipe.photo_path] : null}
-                    className="size-16 rounded-2xl"
-                    emojiClassName="text-3xl"
-                  />
-                </Link>
-              ) : (
-                <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-muted">—</div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-accent">{slot.label}</p>
+            <Fragment key={slot.id}>
+              <li className="flex items-center gap-3 rounded-2xl p-2">
                 {recipe ? (
-                  <>
-                    <Link href={`/przepisy/${recipe.id}`} className="line-clamp-2 font-semibold leading-snug">
-                      {recipe.name}
-                    </Link>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
-                      <span className="font-semibold text-fg/80">
-                        {mine ? mine.kcal : Math.round(Number(recipe.kcal_per_serving))} kcal
-                      </span>
-                      <span>{mine ? mine.protein : Math.round(Number(recipe.protein_per_serving))} g białka</span>
-                      {slot.id === "obiad" && recipe.fits_container ? (
-                        <span className="inline-flex items-center gap-0.5">
-                          <Microwave className="size-3.5" /> do pracy
-                        </span>
-                      ) : null}
-                      {entry.session && entry.session.cook_date !== date ? (
-                        <span>z {formatDayPL(entry.session.cook_date, { weekday: "short" })}</span>
-                      ) : null}
-                    </p>
-                    {mine?.grams ? (
-                      <p className="mt-1">
-                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-strong">
-                          Porcja {mine.grams} g{showPortions && portions.length > 1 ? " · dla każdego" : ""}
-                        </span>
-                      </p>
-                    ) : null}
-                  </>
+                  <Link href={`/przepisy/${recipe.id}`} className="shrink-0">
+                    <RecipeThumb
+                      name={recipe.name}
+                      tags={recipe.tags}
+                      photoUrl={recipe.photo_path ? photos[recipe.photo_path] : null}
+                      className="size-16 rounded-2xl"
+                      emojiClassName="text-3xl"
+                    />
+                  </Link>
                 ) : (
-                  <p className="text-sm text-muted">Nic nie zaplanowano</p>
+                  <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-muted">—</div>
                 )}
-              </div>
-              {editable && entry && !isPast && !entry.locked ? <SwapButton entryId={entry.id} /> : null}
-            </li>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-accent">{slot.label}</p>
+                  {recipe ? (
+                    <>
+                      <Link href={`/przepisy/${recipe.id}`} className="line-clamp-2 font-semibold leading-snug">
+                        {recipe.name}
+                      </Link>
+                      <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                        <span className="font-semibold text-fg/80">
+                          {mine ? mine.kcal : Math.round(Number(recipe.kcal_per_serving))} kcal
+                        </span>
+                        <span>{mine ? mine.protein : Math.round(Number(recipe.protein_per_serving))} g białka</span>
+                        {slot.id === "obiad" && recipe.fits_container ? (
+                          <span className="inline-flex items-center gap-0.5">
+                            <Microwave className="size-3.5" /> do pracy
+                          </span>
+                        ) : null}
+                        {entry.session && entry.session.cook_date !== date ? (
+                          <span>z {formatDayPL(entry.session.cook_date, { weekday: "short" })}</span>
+                        ) : null}
+                      </p>
+                      {mine?.grams ? (
+                        <p className="mt-1">
+                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-strong">
+                            Porcja {mine.grams} g{showPortions && portions.length > 1 ? " · dla każdego" : ""}
+                          </span>
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <p className="text-sm text-muted">Nic nie zaplanowano</p>
+                  )}
+                </div>
+                {editable && entry && !isPast && !entry.locked ? <SwapButton entryId={entry.id} /> : null}
+              </li>
+              {showPortions && slotIndex < snackSlots ? <SnackRow portions={portions} index={slotIndex} meId={meId} /> : null}
+            </Fragment>
           );
         })}
-        {showPortions ? <SnackRow portions={portions} meId={meId} /> : null}
       </ul>
       {portions && portions.some((p) => p.targets) ? <PortionSummary portions={portions} /> : null}
     </Card>
   );
 }
 
-/** Przekąska jak zwykły posiłek: najwyżej jedna dziennie na osobę, tylko gdy brakuje do celu. */
-function SnackRow({ portions, meId }: { portions: MemberDay[]; meId?: string }) {
-  const withSnack = portions.filter((p) => p.snacks.length > 0);
-  const first = withSnack[0]?.snacks[0];
-  const sameForAll = first && withSnack.length === portions.length && withSnack.every((p) => p.snacks[0].id === first.id);
+/** Przekąska między posiłkami jak zwykły posiłek: dobierana tylko, gdy brakuje do celu. */
+function SnackRow({ portions, index, meId }: { portions: MemberDay[]; index: number; meId?: string }) {
+  const withSnack = portions.filter((p) => p.snacks.length > index);
+  const first = withSnack[0]?.snacks[index];
+  const sameForAll =
+    first && withSnack.length === portions.length && withSnack.every((p) => p.snacks[index].id === first.id);
   return (
     <li className="flex items-center gap-3 rounded-2xl p-2">
       <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-muted">
@@ -173,7 +180,7 @@ function SnackRow({ portions, meId }: { portions: MemberDay[]; meId?: string }) 
         ) : (
           <ul className="mt-0.5 space-y-0.5 text-sm">
             {portions.map((p) => {
-              const s = p.snacks[0];
+              const s = p.snacks[index];
               return (
                 <li key={p.memberId} className={cn(p.memberId === meId ? "font-semibold" : "text-muted")}>
                   {p.name}: {s ? `${s.name} ${s.amount}` : "bez przekąski"}

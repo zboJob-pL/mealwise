@@ -72,3 +72,23 @@ describe("planDay", () => {
     expect(x.snacks).toEqual([]);
   });
 });
+
+describe("kilka przekąsek dziennie", () => {
+  const meal = { slot: "obiad", recipeId: "r", name: "Obiad", kcal: 1400, protein: 70, fat: 0, carbs: 0, servingGrams: 400 };
+  const skyr = { id: "s", name: "Skyr", amount: "150 g", kcal: 95, protein: 17 };
+  const bar = { id: "b", name: "Baton", amount: "1 szt.", kcal: 250, protein: 10 };
+  const apple = { id: "a", name: "Jabłko", amount: "1 szt.", kcal: 80, protein: 0 };
+  const member = { id: "k", name: "K", targets: { kcal: 2000, protein: 100, fat: 0, carbs: 0 } };
+
+  it("dobiera różne przekąski, najwyżej tyle, ile ustawiono", () => {
+    const [k] = planDay([meal], [member], [skyr, bar, apple], 3);
+    expect(k.snacks.length).toBeLessThanOrEqual(3);
+    expect(new Set(k.snacks.map((s) => s.id)).size).toBe(k.snacks.length);
+    expect(k.snacks[0]).toBe(skyr);
+  });
+
+  it("0 przekąsek w ustawieniach = bez przekąsek", () => {
+    const [k] = planDay([meal], [member], [skyr, bar], 0);
+    expect(k.snacks).toEqual([]);
+  });
+});
