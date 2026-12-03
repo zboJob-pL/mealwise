@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { addDays, dateRange, formatDayPL, mondayOf, todayPL } from "@/lib/dates";
-import { loadWeekPlan } from "@/lib/plan-data";
+import { loadMemberProfiles, loadSnackOptions, loadWeekPlan, portionsForDay } from "@/lib/plan-data";
 import { requireHousehold } from "@/lib/session";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState } from "@/components/empty-state";
@@ -20,9 +20,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const monday = mondayOf(tydzien && /^\d{4}-\d{2}-\d{2}$/.test(tydzien) ? tydzien : today);
   const sunday = addDays(monday, 6);
 
-  const [plan, { count }] = await Promise.all([
+  const [plan, { count }, members, snacks] = await Promise.all([
     loadWeekPlan(supabase, household.id, monday),
     supabase.from("recipes").select("id", { count: "exact", head: true }).eq("household_id", household.id),
+    loadMemberProfiles(supabase, household.id),
+    loadSnackOptions(supabase, household.id),
   ]);
   const recipeCount = count ?? 0;
   const entries = plan?.entries ?? [];
@@ -88,6 +90,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               today={today}
               planId={plan?.id}
               editable
+              portions={portionsForDay(date, entries, members, snacks)}
             />
           ))}
           {!isPastWeek ? (

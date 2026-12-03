@@ -1,9 +1,10 @@
+import Link from "next/link";
 import { LogOut, Trash2 } from "lucide-react";
 import { deleteInvite, removeMember } from "@/app/actions/household";
 import { requireHousehold } from "@/lib/session";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, Chip } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { HouseholdSettingsForm } from "./household-form";
 import { AddMemberForm, InviteForm, InviteLinkButton } from "./member-forms";
 
@@ -14,7 +15,7 @@ export default async function SettingsPage() {
   const [{ data: members }, { data: invites }] = await Promise.all([
     supabase
       .from("household_members")
-      .select("id, user_id, display_name, role")
+      .select("id, user_id, display_name, role, weight_kg, kcal_override")
       .eq("household_id", household.id)
       .order("created_at"),
     supabase
@@ -48,16 +49,16 @@ export default async function SettingsPage() {
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent-strong">
                   {m.display_name.slice(0, 1).toUpperCase()}
                 </div>
-                <div className="min-w-0 flex-1">
+                <Link href={`/ustawienia/domownik/${m.id}`} className="min-w-0 flex-1">
                   <p className="truncate font-medium">
                     {m.display_name}
                     {m.user_id === user.id ? <span className="text-muted"> (Ty)</span> : null}
                   </p>
                   <p className="text-xs text-muted">
-                    {m.user_id ? (m.role === "owner" ? "Właściciel" : "Ma konto") : "Bez konta, tylko profil"}
+                    {m.kcal_override || m.weight_kg ? "Cele kcal ustawione" : "Ustaw cele kcal i makro"} ·{" "}
+                    {m.user_id ? (m.role === "owner" ? "właściciel" : "ma konto") : "bez konta"}
                   </p>
-                </div>
-                {m.role === "owner" ? <Chip>właściciel</Chip> : null}
+                </Link>
                 {m.user_id !== user.id && (isOwner || !m.user_id) ? (
                   <form action={removeMember}>
                     <input type="hidden" name="id" value={m.id} />

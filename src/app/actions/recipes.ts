@@ -91,6 +91,7 @@ export async function saveRecipe(input: RecipeInput): Promise<SaveRecipeResult> 
     p_ingredients: ingredients,
   });
   if (error || !id) return { error: "Nie udało się zapisać przepisu." };
+  await supabase.from("recipes").update({ total_grams: nutrition.totalGrams }).eq("id", id);
 
   if (previousPhoto && previousPhoto !== (recipe.photo_path ?? null)) {
     await supabase.storage.from(PHOTO_BUCKET).remove([previousPhoto]);

@@ -19,6 +19,7 @@ export const ZERO_MACROS: Macros = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
 export function computeRecipeNutrition(items: NutritionItem[], servings: number) {
   const total: Macros = { ...ZERO_MACROS };
   const unconverted: string[] = [];
+  let totalGrams = 0;
 
   for (const { amount, unit, ingredient } of items) {
     const grams = toGrams(amount, unit, ingredient.conversions);
@@ -26,6 +27,7 @@ export function computeRecipeNutrition(items: NutritionItem[], servings: number)
       unconverted.push(ingredient.name);
       continue;
     }
+    totalGrams += grams;
     const f = grams / 100;
     total.kcal += ingredient.kcal * f;
     total.protein += ingredient.protein * f;
@@ -41,7 +43,7 @@ export function computeRecipeNutrition(items: NutritionItem[], servings: number)
     carbs: round(total.carbs / s, 1),
   };
 
-  return { total, perServing, unconverted };
+  return { total, perServing, unconverted, totalGrams: Math.round(totalGrams) };
 }
 
 function round(n: number, digits: number) {
