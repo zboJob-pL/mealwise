@@ -1,13 +1,15 @@
 "use client";
 import { useState, useTransition } from "react";
 import { Loader2, Lock, LockOpen, RefreshCw, X } from "lucide-react";
-import { getAlternatives, setDayLocked, swapEntry } from "@/app/actions/plan";
+import { alternativesLocal, setDayLockedLocal, swapEntryLocal } from "@/lib/local/plan";
+import { usePlanHousehold } from "./plan-context";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 
-type Alternatives = Awaited<ReturnType<typeof getAlternatives>>;
+type Alternatives = Awaited<ReturnType<typeof alternativesLocal>>;
 
 export function SwapButton({ entryId }: { entryId: string }) {
+  const household = usePlanHousehold();
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<Alternatives | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -16,12 +18,12 @@ export function SwapButton({ entryId }: { entryId: string }) {
   function load() {
     setOpen(true);
     setError(null);
-    start(async () => setData(await getAlternatives(entryId)));
+    start(async () => setData(await alternativesLocal(entryId, household.id, household.max_prep_minutes)));
   }
 
   function choose(recipeId: string) {
     start(async () => {
-      const res = await swapEntry(entryId, recipeId);
+      const res = await swapEntryLocal(entryId, recipeId);
       if (res.error) setError(res.error);
       else setOpen(false);
     });
@@ -93,13 +95,14 @@ export function SwapButton({ entryId }: { entryId: string }) {
 }
 
 export function LockDayButton({ date, locked }: { date: string; locked: boolean }) {
+  const household = usePlanHousehold();
   const [pending, start] = useTransition();
   return (
     <Button
       variant="ghost"
       size="sm"
       disabled={pending}
-      onClick={() => start(() => setDayLocked(date, !locked))}
+      onClick={() => start(() => setDayLockedLocal(household.id, date, !locked))}
       className={locked ? "text-accent" : "text-muted"}
       aria-label={locked ? "Odblokuj dzień" : "Zablokuj dzień"}
       title={locked ? "Dzień zablokowany: ponowne układanie go nie zmieni" : "Zablokuj, żeby ponowne układanie nie zmieniło tego dnia"}

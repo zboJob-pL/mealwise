@@ -10,13 +10,24 @@ export type Row = Record<string, unknown> & { updated_at?: string };
 
 export type OutboxOp = {
   seq?: number;
-  table: SyncTable;
-  op: "insert" | "update" | "delete";
-  /** klucz wiersza: { id } albo kolumny klucza złożonego */
-  key: Record<string, string>;
-  data?: Row;
   createdAt: number;
-};
+} & (
+  | {
+      table: SyncTable;
+      op: "insert" | "update" | "delete";
+      /** klucz wiersza: { id } albo kolumny klucza złożonego */
+      key: Record<string, string>;
+      data?: Row;
+    }
+  | {
+      /** wywołanie funkcji w bazie (np. plan_range), które zmienia wiele wierszy naraz */
+      op: "rpc";
+      name: string;
+      args: Record<string, unknown>;
+      /** tabele, które ta operacja zmienia lokalnie (ich wiersze nie są nadpisywane, dopóki czeka) */
+      tables: SyncTable[];
+    }
+);
 
 export type Meta = { key: string; value: unknown };
 
