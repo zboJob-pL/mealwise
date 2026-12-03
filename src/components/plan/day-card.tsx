@@ -21,7 +21,6 @@ export function DayCard({
   entries,
   cooking,
   today,
-  planId,
   editable,
   portions,
   photos = {},
@@ -31,7 +30,6 @@ export function DayCard({
   entries: PlanEntryRow[];
   cooking: CookItem[];
   today: string;
-  planId?: string;
   editable?: boolean;
   portions?: MemberDay[];
   photos?: Record<string, string>;
@@ -54,8 +52,8 @@ export function DayCard({
             <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-fg">{label}</span>
           ) : null}
         </div>
-        {editable && planId && entries.length > 0 && !isPast ? (
-          <LockDayButton planId={planId} date={date} locked={locked} />
+        {editable && entries.length > 0 && !isPast ? (
+          <LockDayButton date={date} locked={locked} />
         ) : null}
       </div>
 

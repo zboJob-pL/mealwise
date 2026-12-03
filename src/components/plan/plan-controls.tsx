@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
-import { Loader2, Lock, LockOpen, RefreshCw, Sparkles, X } from "lucide-react";
-import { generateWeekPlan, getAlternatives, setDayLocked, swapEntry } from "@/app/actions/plan";
+import { Loader2, Lock, LockOpen, RefreshCw, X } from "lucide-react";
+import { getAlternatives, setDayLocked, swapEntry } from "@/app/actions/plan";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/field";
 
@@ -92,54 +92,19 @@ export function SwapButton({ entryId }: { entryId: string }) {
   );
 }
 
-export function LockDayButton({ planId, date, locked }: { planId: string; date: string; locked: boolean }) {
+export function LockDayButton({ date, locked }: { date: string; locked: boolean }) {
   const [pending, start] = useTransition();
   return (
     <Button
       variant="ghost"
       size="sm"
       disabled={pending}
-      onClick={() => start(() => setDayLocked(planId, date, !locked))}
+      onClick={() => start(() => setDayLocked(date, !locked))}
       className={locked ? "text-accent" : "text-muted"}
       aria-label={locked ? "Odblokuj dzień" : "Zablokuj dzień"}
       title={locked ? "Dzień zablokowany: ponowne układanie go nie zmieni" : "Zablokuj, żeby ponowne układanie nie zmieniło tego dnia"}
     >
       {locked ? <Lock className="size-4" /> : <LockOpen className="size-4" />}
     </Button>
-  );
-}
-
-export function GeneratePlanButton({ week, label, variant = "primary" }: { week: string; label: string; variant?: "primary" | "secondary" }) {
-  const [pending, start] = useTransition();
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <div className="space-y-2">
-      <Button
-        variant={variant}
-        size={variant === "primary" ? "lg" : "md"}
-        disabled={pending}
-        onClick={() =>
-          start(async () => {
-            const fd = new FormData();
-            fd.set("week", week);
-            const res = await generateWeekPlan(fd);
-            setError(res.error ?? null);
-            setWarnings(res.warnings ?? []);
-          })
-        }
-      >
-        {pending ? <Loader2 className="size-5 animate-spin" /> : <Sparkles className="size-5" />}
-        {label}
-      </Button>
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
-      {warnings.length > 0 ? (
-        <ul className="space-y-1 rounded-2xl bg-warn/10 px-3 py-2 text-sm text-warn">
-          {warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
   );
 }
