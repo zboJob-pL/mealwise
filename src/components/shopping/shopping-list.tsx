@@ -1,11 +1,12 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Check, ChevronDown, Home, Loader2, MoreHorizontal, Plus, ShoppingCart, Trash2, Undo2 } from "lucide-react";
 import { DEPARTMENTS } from "@/lib/departments";
 import { formatDayPL } from "@/lib/dates";
 import { localDb } from "@/lib/local/db";
 import { localDeleteMany, localInsert, localUpdate, syncNow } from "@/lib/local/sync";
+import { refreshShoppingListLocal, shoppingListStale, type ShoppingScope } from "@/lib/local/shopping";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -29,7 +30,14 @@ export type Item = {
   have: boolean;
 };
 
-type List = { id: string; household_id: string; from_date: string | null; to_date: string | null; created_at: string };
+type List = {
+  id: string;
+  household_id: string;
+  from_date: string | null;
+  to_date: string | null;
+  created_at: string;
+  scope: ShoppingScope | null;
+};
 
 /**
  * Lista zakupów z lokalnej bazy w telefonie: działa bez zasięgu (np. w sklepie), zmiany wysyłają się w tle,
@@ -54,6 +62,16 @@ export function ShoppingList({
       : [];
     return { list, items };
   }, [householdId]);
+  // lista z planu odświeża się sama, gdy plan, porcje albo dodatki się zmienią
+  const stale = useLiveQuery(() => (sync.ready ? shoppingListStale(householdId) : false), [householdId, sync.ready]);
+  const refreshing = useRef(false);
+  useEffect(() => {
+    if (!stale || refreshing.current) return;
+    refreshing.current = true;
+    void refreshShoppingListLocal(householdId).finally(() => {
+      refreshing.current = false;
+    });
+  }, [stale, householdId]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState("");
   const [menuItem, setMenuItem] = useState<Item | null>(null);
@@ -153,7 +171,7 @@ export function ShoppingList({
   return (
     <>
     <PageHeader title="Lista zakupów" subtitle={range} />
-    <GenerateListButtons hasItems={items.length > 0} />
+    <GenerateListButtons householdId={householdId} hasItems={items.length > 0} scope={list?.scope ?? null} />
     <div className="space-y-4">
       <form onSubmit={add} className="flex gap-2">
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Dopisz coś, np. papier do pieczenia" maxLength={120} />

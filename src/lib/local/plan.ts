@@ -462,7 +462,7 @@ async function refreshAutoSnacks(
 }
 
 /** Stałe id z tekstu (ten sam dzień i osoba na dwóch telefonach = ta sama przekąska, bez dubli). */
-async function stableId(text: string) {
+export async function stableId(text: string) {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   const hex = [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
