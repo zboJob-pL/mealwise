@@ -4,9 +4,10 @@ import { Check, Link2, Share, UserPlus } from "lucide-react";
 import { addMemberWithoutAccount, createInvite } from "@/app/actions/household";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
+import { publicSiteUrl } from "@/lib/env";
 
 function inviteUrl(token: string) {
-  return `${window.location.origin}/zaproszenie/${token}`;
+  return `${publicSiteUrl(window.location.origin)}/zaproszenie/${token}`;
 }
 
 async function shareOrCopy(token: string): Promise<"shared" | "copied" | "failed"> {
