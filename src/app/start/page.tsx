@@ -8,7 +8,12 @@ export const metadata = { title: "Twoje gospodarstwo" };
 export default async function StartPage() {
   const { supabase, user } = await requireUser();
 
-  const { data: member } = await supabase.from("household_members").select("id").eq("user_id", user.id).maybeSingle();
+  const { data: member, error } = await supabase
+    .from("household_members")
+    .select("id")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (error) throw new Error(`Nie udało się sprawdzić gospodarstwa: ${error.message}`);
   if (member) redirect("/");
 
   const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle();

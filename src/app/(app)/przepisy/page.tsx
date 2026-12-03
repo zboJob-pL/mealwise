@@ -41,6 +41,8 @@ export default async function RecipesPage({
     supabase.from("recipes").select("id", { count: "exact", head: true }).eq("household_id", household.id),
   ]);
   const recipes = (data ?? []) as Recipe[];
+  // Import z linku pokazujemy tylko, gdy na serwerze jest klucz API Claude.
+  const importEnabled = Boolean(process.env.ANTHROPIC_API_KEY);
   const photos = await signedPhotoUrls(supabase, recipes.map((r) => r.photo_path));
 
   return (
@@ -50,10 +52,12 @@ export default async function RecipesPage({
         subtitle={total ? `${total} w Twoim domu` : undefined}
         action={
           <>
-            <Link href="/przepisy/import" className={buttonClass("secondary", "sm")}>
-              <Link2 className="size-4" />
-              Z linku
-            </Link>
+            {importEnabled ? (
+              <Link href="/przepisy/import" className={buttonClass("secondary", "sm")}>
+                <Link2 className="size-4" />
+                Z linku
+              </Link>
+            ) : null}
             <Link href="/przepisy/nowy" className={buttonClass("primary", "sm")}>
               <Plus className="size-4" />
               Dodaj
