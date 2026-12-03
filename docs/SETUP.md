@@ -49,10 +49,20 @@ Klucza *Secret* / *service_role* aplikacja nie potrzebuje. Nie wpisuj go nigdzie
 ## 4. Vercel: hosting
 
 1. [vercel.com](https://vercel.com) → zaloguj się przez GitHub → **Add New → Project** → wybierz repozytorium `mealwise`.
-2. W **Environment Variables** wpisz trzy zmienne z tabeli powyżej → **Deploy**.
+2. W **Environment Variables** wpisz trzy zmienne z tabeli powyżej (i opcjonalnie `ANTHROPIC_API_KEY`, krok 5) → **Deploy**.
 3. Po wdrożeniu wróć do kroku 2.1 i wpisz właściwy adres w Supabase.
 
-## 5. iPhone
+## 5. Import przepisów z linku (AI, opcjonalnie)
+
+Bez tego kroku wszystko działa, tylko przycisk „Z linku” pokaże, że import jest wyłączony.
+
+1. Klucz API Claude: [platform.claude.com](https://platform.claude.com) → **API Keys → Create Key**. Ustaw w konsoli miesięczny limit wydatków (np. 5 USD).
+2. Vercel → projekt → **Settings → Environment Variables** → dodaj `ANTHROPIC_API_KEY` z tym kluczem (środowisko *Production*) → zrób ponowne wdrożenie (**Deployments → Redeploy**).
+3. Klucz jest tajny: wpisuj go tylko w Vercel, nigdy w czacie, w repozytorium ani w pliku `.env.example`.
+
+Import korzysta z modelu Claude Opus 5.5 z włączonym zapasowym modelem: jeśli główny model odmówi, API samo spróbuje modelem zapasowym. Gospodarstwo ma limit 40 importów miesięcznie (stała `MONTHLY_IMPORT_LIMIT`). Produkty, których nie ma w katalogu, trafiają do produktów gospodarstwa z wartościami odżywczymi oszacowanymi przez AI.
+
+## 6. iPhone
 
 Otwórz adres aplikacji w Safari → **Udostępnij → Dodaj do ekranu początkowego**. Aplikacja działa też normalnie w przeglądarce na telefonie i komputerze.
 

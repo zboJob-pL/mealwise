@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, Plus } from "lucide-react";
+import { BookOpen, Link2, Plus } from "lucide-react";
 import { requireHousehold } from "@/lib/session";
 import { signedPhotoUrls } from "@/lib/recipes";
 import type { Recipe } from "@/lib/types";
@@ -49,10 +49,16 @@ export default async function RecipesPage({
         title="Przepisy"
         subtitle={total ? `${total} w Twoim domu` : undefined}
         action={
-          <Link href="/przepisy/nowy" className={buttonClass("primary", "sm")}>
-            <Plus className="size-4" />
-            Dodaj
-          </Link>
+          <>
+            <Link href="/przepisy/import" className={buttonClass("secondary", "sm")}>
+              <Link2 className="size-4" />
+              Z linku
+            </Link>
+            <Link href="/przepisy/nowy" className={buttonClass("primary", "sm")}>
+              <Plus className="size-4" />
+              Dodaj
+            </Link>
+          </>
         }
       />
 
