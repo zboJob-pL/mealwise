@@ -1,39 +1,53 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f6f7f5;
+  --bg: #faf7f3;
   --surface: #ffffff;
-  --surface-2: #eef1ed;
-  --fg: #151a16;
-  --muted: #5f6b62;
-  --border: #dfe4de;
-  --accent: #1f9d55;
-  --accent-strong: #157a41;
-  --accent-soft: #e3f4ea;
+  --surface-2: #f4efe9;
+  --fg: #1f1a16;
+  --muted: #7b7168;
+  --border: #ece5dd;
+  --accent: #ff6a2b;
+  --accent-strong: #e5541a;
+  --accent-soft: #fff0e6;
   --accent-fg: #ffffff;
-  --danger: #d33b2c;
+  --success: #1f9d63;
+  --success-soft: #e4f5ec;
+  --danger: #d93a2b;
   --warn: #c27a00;
-  --cook: #f08c2b;
-  --cook-soft: #fdeedd;
+  --cook: #ff6a2b;
+  --cook-soft: #fff0e6;
+  --protein: #ff6a2b;
+  --carbs: #f2b33d;
+  --fat: #7c8cf8;
+  --elev: 0 1px 2px rgb(31 26 22 / 0.04), 0 8px 24px -12px rgb(31 26 22 / 0.12);
+  --elev-accent: 0 10px 24px -10px rgb(255 106 43 / 0.65);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0f1311;
-    --surface: #171c19;
-    --surface-2: #202722;
-    --fg: #eef2ee;
-    --muted: #9aa69d;
-    --border: #2b332d;
-    --accent: #3ccf7c;
-    --accent-strong: #5fe096;
-    --accent-soft: #173524;
-    --accent-fg: #06210f;
+    --bg: #14110f;
+    --surface: #1e1a17;
+    --surface-2: #29231f;
+    --fg: #f7f1eb;
+    --muted: #a99f96;
+    --border: #342d28;
+    --accent: #ff7a3d;
+    --accent-strong: #ff9461;
+    --accent-soft: #3a2317;
+    --accent-fg: #ffffff;
+    --success: #3ccf8e;
+    --success-soft: #16301f;
     --danger: #ff6b5c;
     --warn: #f0b03c;
-    --cook: #ffa552;
-    --cook-soft: #3a2614;
+    --cook: #ff8a52;
+    --cook-soft: #3a2317;
+    --protein: #ff8a52;
+    --carbs: #f5c35c;
+    --fat: #98a5ff;
+    --elev: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+    --elev-accent: 0 10px 24px -10px rgb(255 122 61 / 0.5);
     color-scheme: dark;
   }
 }
@@ -53,7 +67,14 @@
   --color-warn: var(--warn);
   --color-cook: var(--cook);
   --color-cook-soft: var(--cook-soft);
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-protein: var(--protein);
+  --color-carbs: var(--carbs);
+  --color-fat: var(--fat);
+  --shadow-soft: var(--elev);
+  --shadow-accent: var(--elev-accent);
+  --font-sans: "Plus Jakarta Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
 html {
@@ -71,7 +92,12 @@ body {
 /* Bezpieczne marginesy iPhone'a (notch, pasek domowy) */
 .pt-safe { padding-top: env(safe-area-inset-top); }
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
-.pb-tabbar { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+.pb-tabbar { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)); }
+.bottom-safe { bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+
+/* Ukryty pasek przewijania dla poziomych list (np. kategorie) */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 
 input, textarea, select, button { font: inherit; }
 /* iOS powiększa ekran przy polach < 16px */
