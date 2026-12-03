@@ -58,5 +58,7 @@ export type RecipeIngredientRow = {
   unit: string;
   note: string | null;
   position: number;
+  /** dodatek do podania, np. twaróg do naleśników */
+  serve_with?: boolean;
   ingredient: Ingredient;
 };

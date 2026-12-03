@@ -43,3 +43,19 @@ describe("computeRecipeNutrition", () => {
     expect(r.perServing.kcal).toBe(0);
   });
 });
+
+describe("dodatki do wyboru", () => {
+  it("nie wliczają się do porcji przepisu", () => {
+    const ing = { name: "Mąka", kcal: 350, protein: 10, fat: 1, carbs: 75, conversions: {} };
+    const twarog = { name: "Twaróg", kcal: 133, protein: 18, fat: 5, carbs: 4, conversions: {} };
+    const r = computeRecipeNutrition(
+      [
+        { amount: 200, unit: "g", ingredient: ing },
+        { amount: 200, unit: "g", ingredient: twarog, side: true },
+      ],
+      2,
+    );
+    expect(r.perServing.kcal).toBe(350);
+    expect(r.totalGrams).toBe(200);
+  });
+});

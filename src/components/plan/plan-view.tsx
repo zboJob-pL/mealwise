@@ -1,9 +1,10 @@
 "use client";
+import { useEffect } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CalendarDays, History, Loader2, Sparkles } from "lucide-react";
 import { addDays, dateRange, diffDays, formatDayPL, todayPL } from "@/lib/dates";
-import { loadLocalPlanView } from "@/lib/local/plan";
+import { ensureStoredSnacks, loadLocalPlanView } from "@/lib/local/plan";
 import { usePhotoUrls } from "@/lib/local/photos";
 import { portionsForDay } from "@/lib/plan-view";
 import { MAX_PLAN_DAYS } from "@/lib/planner";
@@ -36,6 +37,10 @@ export function PlanView({
   const to = showPast ? addDays(today, -1) : addDays(today, 30);
   const view = useLiveQuery(() => loadLocalPlanView(serverHousehold.id, from, to), [serverHousehold.id, from, to]);
   const photos = usePhotoUrls(view?.entries.map((e) => e.recipe?.photo_path) ?? []);
+  // plan ułożony przed zapisywaniem przekąsek: jednorazowo dopisuje je do planu
+  useEffect(() => {
+    if (sync.ready) void ensureStoredSnacks(serverHousehold);
+  }, [sync.ready, serverHousehold]);
 
   if (!view || (!sync.ready && view.entries.length === 0 && view.recipeCount === 0)) {
     return (
@@ -49,7 +54,7 @@ export function PlanView({
   }
 
   const household = { ...serverHousehold, ...(view.household ?? {}) } as PlanHousehold;
-  const { entries, members, snacks, recipeCount } = view;
+  const { entries, members, items, recipeCount } = view;
   const member = { id: memberId };
   const cookDays = new Set(entries.flatMap((e) => (e.session ? [e.session.cook_date] : [])));
   const lastPlanned = entries.length > 0 ? entries[entries.length - 1].date : null;
@@ -99,10 +104,11 @@ export function PlanView({
                 entries={entries.filter((e) => e.date === date)}
                 cooking={cookingFor(date, entries)}
                 today={today}
-                portions={portionsForDay(date, entries, members, snacks, household.snacks_per_day)}
+                portions={portionsForDay(date, entries, members, items)}
                 photos={photos}
                 meId={member.id}
-                snackSlots={household.snacks_per_day}
+                items={items.filter((i) => i.date === date)}
+              members={members}
               />
             ))}
           </div>
@@ -174,10 +180,11 @@ export function PlanView({
               cooking={cookingFor(date, entries)}
               today={today}
               editable
-              portions={portionsForDay(date, entries, members, snacks, household.snacks_per_day)}
+              portions={portionsForDay(date, entries, members, items)}
               photos={photos}
               meId={member.id}
-              snackSlots={household.snacks_per_day}
+              items={items.filter((i) => i.date === date)}
+              members={members}
             />
           ))}
           <Card id="nowy-plan" className="scroll-mt-24 p-4">

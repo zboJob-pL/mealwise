@@ -29,6 +29,7 @@ const recipeSchema = z.object({
         amount: z.coerce.number().positive("Ilość musi być większa od zera").max(100000),
         unit: z.string().min(1).max(20),
         note: z.string().max(200).optional().default(""),
+        serve_with: z.boolean().optional().default(false),
       }),
     )
     .min(1, "Dodaj co najmniej jeden składnik")
@@ -59,6 +60,7 @@ export async function saveRecipe(input: RecipeInput): Promise<SaveRecipeResult> 
       return {
         amount: i.amount,
         unit: i.unit,
+        side: i.serve_with,
         ingredient: {
           name: ing.name,
           kcal: Number(ing.kcal),

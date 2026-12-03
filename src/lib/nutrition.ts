@@ -12,7 +12,13 @@ export type NutritionIngredient = {
   conversions: Conversions;
 };
 
-export type NutritionItem = { amount: number; unit: string; ingredient: NutritionIngredient };
+export type NutritionItem = {
+  amount: number;
+  unit: string;
+  ingredient: NutritionIngredient;
+  /** dodatek do wyboru (np. twaróg albo dżem do naleśników): liczony osobno, wg wyboru w planie */
+  side?: boolean;
+};
 
 export const ZERO_MACROS: Macros = { kcal: 0, protein: 0, fat: 0, carbs: 0 };
 
@@ -21,7 +27,8 @@ export function computeRecipeNutrition(items: NutritionItem[], servings: number)
   const unconverted: string[] = [];
   let totalGrams = 0;
 
-  for (const { amount, unit, ingredient } of items) {
+  for (const { amount, unit, ingredient, side } of items) {
+    if (side) continue;
     const grams = toGrams(amount, unit, ingredient.conversions);
     if (grams === null) {
       unconverted.push(ingredient.name);

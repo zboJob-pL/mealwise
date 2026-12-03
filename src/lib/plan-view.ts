@@ -2,7 +2,8 @@
  * Widok planu liczony z danych (bez zapytań): wspólny dla serwera i lokalnej bazy w telefonie.
  */
 import type { PlanSlot } from "@/lib/planner";
-import { planDay, type DayMeal, type MemberDay, type SnackOption } from "@/lib/portions";
+import type { MealItem, SideOption, SnackOption } from "@/lib/meal-items";
+import { planDay, type DayMeal, type MemberDay } from "@/lib/portions";
 import { effectiveTargets, type NutritionProfile } from "@/lib/targets";
 
 export type PlanEntryRow = {
@@ -26,70 +27,71 @@ export type PlanEntryRow = {
     photo_path: string | null;
     tags: string[];
   } | null;
+  /** dodatki do wyboru z przepisu i ten wybrany w tym posiłku */
+  sides: SideOption[];
+  side: SideOption | null;
 };
 
 export type MemberProfileRow = NutritionProfile & { id: string; display_name: string };
 
-export const SNACK_PRODUCTS: { name: string; grams: number; amount: string }[] = [
-  { name: "Skyr naturalny", grams: 150, amount: "150 g" },
-  { name: "Jogurt proteinowy", grams: 200, amount: "1 szt." },
-  { name: "Serek wiejski", grams: 200, amount: "1 szt." },
-  { name: "Twaróg półtłusty", grams: 150, amount: "150 g" },
-];
-
-type SnackRecipeRow = { id: string; name: string; kcal_per_serving: number | string; protein_per_serving: number | string };
-type SnackProductRow = { id: string; name: string; kcal: number | string; protein: number | string };
-
-/** Przekąski do uzupełniania białka: przepisy z typem „przekąska” + białkowe produkty z katalogu. */
-export function buildSnackOptions(recipes: SnackRecipeRow[], products: SnackProductRow[]): SnackOption[] {
-  return [
-    ...recipes.map((r) => ({
-      id: r.id,
-      name: r.name,
-      amount: "1 porcja",
-      kcal: Math.round(Number(r.kcal_per_serving)),
-      protein: Math.round(Number(r.protein_per_serving)),
-    })),
-    ...products
-      .filter((p) => SNACK_PRODUCTS.some((x) => x.name === p.name))
-      .map((p) => {
-        const def = SNACK_PRODUCTS.find((x) => x.name === p.name)!;
-        return {
-          id: p.id,
-          name: p.name,
-          amount: def.amount,
-          kcal: Math.round((Number(p.kcal) * def.grams) / 100),
-          protein: Math.round((Number(p.protein) * def.grams) / 100),
-        };
-      }),
-  ];
-}
-
-/** Porcje każdego domownika na dany dzień (liczone na bieżąco z planu i profili). */
+/** Porcje i suma dnia każdego domownika: posiłki (z wybranym dodatkiem) + dopisane rzeczy i przekąski. */
 export function portionsForDay(
   date: string,
   entries: PlanEntryRow[],
   members: MemberProfileRow[],
-  snacks: SnackOption[],
-  maxSnacks = 1,
+  items: MealItem[],
 ): MemberDay[] {
-  const meals: DayMeal[] = entries
-    .filter((e) => e.date === date && e.recipe)
-    .map((e) => ({
-      slot: e.slot,
-      recipeId: e.recipe!.id,
-      name: e.recipe!.name,
-      kcal: Number(e.recipe!.kcal_per_serving),
-      protein: Number(e.recipe!.protein_per_serving),
-      fat: Number(e.recipe!.fat_per_serving),
-      carbs: Number(e.recipe!.carbs_per_serving),
-      servingGrams: Number(e.recipe!.total_grams) / Math.max(1, e.recipe!.servings),
-    }));
-  if (meals.length === 0) return [];
-  return planDay(
-    meals,
-    members.map((m) => ({ id: m.id, name: m.display_name, targets: effectiveTargets(m, date) })),
-    snacks,
-    maxSnacks,
+  const meals = dayMeals(date, entries);
+  const dayItems = items.filter((i) => i.date === date);
+  if (meals.length === 0 && dayItems.length === 0) return [];
+  return planDay(meals, memberInputs(members, date), [], 0, (memberId) => itemsTotal(dayItems, memberId));
+}
+
+/**
+ * Przekąski dobrane do celu każdej osoby przy układaniu planu (różne w ciągu dnia, najwyżej `maxSnacks`).
+ * `items`: rzeczy dopisane ręcznie, które już się liczą.
+ */
+export function autoSnacksForDay(
+  date: string,
+  entries: PlanEntryRow[],
+  members: MemberProfileRow[],
+  items: MealItem[],
+  options: SnackOption[],
+  maxSnacks: number,
+) {
+  const meals = dayMeals(date, entries);
+  if (meals.length === 0 || maxSnacks <= 0) return [];
+  const dayItems = items.filter((i) => i.date === date);
+  return planDay(meals, memberInputs(members, date), options, maxSnacks, (memberId) => itemsTotal(dayItems, memberId)).flatMap(
+    (d) => d.snacks.map((snack, position) => ({ memberId: d.memberId, snack, position })),
   );
+}
+
+function dayMeals(date: string, entries: PlanEntryRow[]): DayMeal[] {
+  return entries
+    .filter((e) => e.date === date && e.recipe)
+    .map((e) => {
+      const side = e.side?.macros;
+      return {
+        slot: e.slot,
+        recipeId: e.recipe!.id,
+        name: e.recipe!.name,
+        kcal: Number(e.recipe!.kcal_per_serving) + (side?.kcal ?? 0),
+        protein: Number(e.recipe!.protein_per_serving) + (side?.protein ?? 0),
+        fat: Number(e.recipe!.fat_per_serving) + (side?.fat ?? 0),
+        carbs: Number(e.recipe!.carbs_per_serving) + (side?.carbs ?? 0),
+        servingGrams: Number(e.recipe!.total_grams) / Math.max(1, e.recipe!.servings),
+      };
+    });
+}
+
+function memberInputs(members: MemberProfileRow[], date: string) {
+  return members.map((m) => ({ id: m.id, name: m.display_name, targets: effectiveTargets(m, date) }));
+}
+
+/** Suma rzeczy, które je dana osoba (dla wszystkich albo tylko dla niej). */
+export function itemsTotal(items: MealItem[], memberId: string) {
+  return items
+    .filter((i) => !i.member_id || i.member_id === memberId)
+    .reduce((s, i) => ({ kcal: s.kcal + i.macros.kcal, protein: s.protein + i.macros.protein }), { kcal: 0, protein: 0 });
 }

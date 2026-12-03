@@ -54,7 +54,7 @@ export function buildShoppingList(meals: ShoppingRecipe[], eaters: number): Shop
   const acc = new Map<string, { ingredient: ShoppingIngredient; grams: number; other: Map<string, number> }>();
 
   for (const recipe of meals) {
-    const factor = Math.max(1, eaters) / Math.max(1, recipe.servings);
+    const factor = Math.max(1, eaters) / (recipe.servings > 0 ? recipe.servings : 1);
     for (const { amount, unit, ingredient } of recipe.ingredients) {
       const row = acc.get(ingredient.id) ?? { ingredient, grams: 0, other: new Map() };
       const qty = amount * factor;
