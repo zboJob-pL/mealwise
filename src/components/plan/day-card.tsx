@@ -1,4 +1,5 @@
-import { Fragment } from "react";
+"use client";
+import { Fragment, useState } from "react";
 import Link from "next/link";
 import { ChefHat, Microwave } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -56,7 +57,13 @@ export function DayCard({
     i.member_id ? (i.member_id === meId ? "tylko Ty" : `tylko ${members.find((m) => m.id === i.member_id)?.display_name ?? "domownik"}`) : null;
   // najpierw moje i wspólne, potem cudze
   const visible = [...items].sort((a, b) => Number(Boolean(a.member_id) && a.member_id !== meId) - Number(Boolean(b.member_id) && b.member_id !== meId));
-  const snacks = visible.filter((x) => x.slot === "przekaska").sort((a, b) => Math.min(a.position, 2) - Math.min(b.position, 2));
+  const [showOthers, setShowOthers] = useState(false);
+  const allSnacks = visible.filter((x) => x.slot === "przekaska").sort((a, b) => Math.min(a.position, 2) - Math.min(b.position, 2));
+  // przekąski innych domowników są zwinięte (gdy wiemy, kim jest oglądający)
+  const isOthers = (i: MealItem) => Boolean(meId && i.member_id && i.member_id !== meId);
+  const othersSnacks = allSnacks.filter(isOthers);
+  const snacks = showOthers ? allSnacks : allSnacks.filter((i) => !isOthers(i));
+  const othersNames = [...new Set(othersSnacks.map((i) => members.find((m) => m.id === i.member_id)?.display_name ?? "domownika"))];
   // nowa przekąska trafia po ostatnim posiłku, który już minął (dziś) albo po śniadaniu
   const hour = new Date().getHours();
   const nextSnackPlace = isToday ? (hour >= 17 ? 2 : hour >= 12 ? 1 : 0) : 0;
@@ -183,7 +190,7 @@ export function DayCard({
           );
         })}
       </ul>
-      {snacks.length > 0 || canEditItems ? (
+      {allSnacks.length > 0 || canEditItems ? (
         <div className="mx-2 mb-2 rounded-2xl bg-surface-2/60 p-2">
           <div className="flex items-center justify-between gap-2 pl-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-accent">Przekąski</p>
@@ -199,9 +206,20 @@ export function DayCard({
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : othersSnacks.length === 0 ? (
             <p className="px-2 pb-1 text-xs text-muted">Brak przekąsek tego dnia.</p>
-          )}
+          ) : null}
+          {othersSnacks.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setShowOthers((v) => !v)}
+              className="mt-0.5 min-h-9 px-2 text-xs font-semibold text-muted"
+            >
+              {showOthers
+                ? "Ukryj przekąski innych"
+                : `Pokaż przekąski: ${othersNames.join(", ")} (${othersSnacks.length})`}
+            </button>
+          ) : null}
         </div>
       ) : null}
       {portions && portions.some((p) => p.targets) ? <PortionSummary portions={portions} /> : null}
