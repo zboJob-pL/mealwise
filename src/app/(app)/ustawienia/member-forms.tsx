@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { Check, Copy, Link2, UserPlus } from "lucide-react";
+import { Check, Copy, UserPlus } from "lucide-react";
 import { addMemberWithoutAccount, createInvite } from "@/app/actions/household";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -51,16 +51,21 @@ export function InviteForm() {
     <form action={action} className="space-y-2">
       <p className="font-medium">Zaproś domownika</p>
       <p className="text-sm text-muted">
-        Utwórz link, skopiuj go i wyślij domownikowi, np. w SMS-ie. Po kliknięciu loguje się przez Google i dołącza do domu. Link jest
-        ważny 7 dni.
+        Wpisz e-mail domownika (ten z jego konta Google). Wystarczy, że wejdzie do aplikacji i zaloguje się, a dołączy sam.
+        Zamiast tego możesz wysłać mu link. Zaproszenie jest ważne 7 dni.
       </p>
       <div className="flex gap-2">
-        <Input name="email" type="email" placeholder="e-mail (opcjonalnie, dla Ciebie)" className="flex-1" autoComplete="off" />
+        <Input name="email" type="email" placeholder="e-mail domownika" className="flex-1" autoComplete="off" />
         <Button type="submit" disabled={pending}>
-          <Link2 className="size-4" />
-          Utwórz link
+          <UserPlus className="size-4" />
+          Zaproś
         </Button>
       </div>
+      {state?.token && state.email ? (
+        <p className="text-sm text-accent">
+          Gotowe. Gdy {state.email} zaloguje się w aplikacji, dołączy do domu. Link, jeśli wolisz go wysłać:
+        </p>
+      ) : null}
       {state?.token ? (
         <div className="flex gap-2">
           <Input

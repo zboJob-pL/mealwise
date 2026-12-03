@@ -16,6 +16,10 @@ export default async function StartPage() {
   if (error) throw new Error(`Nie udało się sprawdzić gospodarstwa: ${error.message}`);
   if (member) redirect("/");
 
+  // zaproszenie wystawione na e-mail tego konta: dołącz od razu, bez linku
+  const { data: joined } = await supabase.rpc("join_invited_household");
+  if (joined) redirect("/");
+
   const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
 
   return (
@@ -28,7 +32,8 @@ export default async function StartPage() {
       </p>
       <CreateHouseholdForm defaultName={profile?.display_name ?? ""} />
       <p className="mt-8 text-sm text-muted">
-        Masz zaproszenie od domownika? Otwórz link z wiadomości, a dołączysz do istniejącego gospodarstwa.
+        Masz dołączyć do domownika? Poproś go, żeby w Ustawieniach zaprosił Twój adres e-mail (ten z konta Google), i
+        zaloguj się ponownie. Możesz też otworzyć link zaproszenia.
       </p>
     </main>
   );
