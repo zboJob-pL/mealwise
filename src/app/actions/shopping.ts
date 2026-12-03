@@ -43,6 +43,7 @@ type RecipeRow = {
 type EntryRow = {
   date: string;
   side_ingredient_id: string | null;
+  servings: Record<string, number> | null;
   session: { cook_date: string } | null;
   recipe: RecipeRow | null;
 };
@@ -84,16 +85,16 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
   const rangeFrom = lastPlan && lastPlan.start_date > today ? lastPlan.start_date : today;
   const rangeTo = lastPlan?.end_date ?? addDays(today, 13);
 
-  const [{ data }, { count: eaters }, { data: prefRows }] = await Promise.all([
+  const [{ data }, { data: memberRows }, { data: prefRows }] = await Promise.all([
     supabase
       .from("meal_plan_entries")
       .select(
-        `date, side_ingredient_id, session:cooking_sessions(cook_date), recipe:recipes(${RECIPE_COLS}), plan:meal_plans!inner(household_id)`,
+        `date, side_ingredient_id, servings, session:cooking_sessions(cook_date), recipe:recipes(${RECIPE_COLS}), plan:meal_plans!inner(household_id)`,
       )
       .eq("plan.household_id", household.id)
       .gte("date", scope === "plan" ? rangeFrom : today)
       .lte("date", scope === "plan" ? rangeTo : addDays(today, 13)),
-    supabase.from("household_members").select("id", { count: "exact", head: true }).eq("household_id", household.id),
+    supabase.from("household_members").select("id, default_servings").eq("household_id", household.id),
     supabase
       .from("household_ingredient_prefs")
       .select("ingredient_id, package_g, package_label, pantry")
@@ -142,13 +143,29 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
       },
     };
   };
-  const people = Math.max(1, eaters ?? 1);
+  const members = (memberRows ?? []) as { id: string; default_servings: number | null }[];
+  const people = Math.max(1, members.length);
+  /** ile porcji dania zjedzą wszyscy razem (każdy może jeść inną liczbę porcji) */
+  const totalServings = (e: EntryRow) =>
+    members.length === 0
+      ? 1
+      : members.reduce((sum, m) => {
+          const own = e.servings?.[m.id];
+          return sum + (typeof own === "number" && own >= 0 ? own : Number(m.default_servings ?? 1) || 1);
+        }, 0);
 
   const meals: ShoppingRecipe[] = [
-    ...entries.map((e) => ({
-      servings: e.recipe!.servings,
-      ingredients: recipeLines(e.recipe!, e.side_ingredient_id).map(toShopping),
-    })),
+    // lista mnoży przez liczbę domowników, więc dzielnik = porcje przepisu × domownicy / zjedzone porcje
+    ...entries.flatMap((e): ShoppingRecipe[] => {
+      const eaten = totalServings(e);
+      if (eaten <= 0) return [];
+      return [
+        {
+          servings: (Math.max(1, e.recipe!.servings) * people) / eaten,
+          ingredients: recipeLines(e.recipe!, e.side_ingredient_id).map(toShopping),
+        },
+      ];
+    }),
     // dla jednej osoby: dzielnik = liczba domowników (lista liczy porcje na wszystkich)
     ...items.flatMap((i): ShoppingRecipe[] => {
       const share = i.member_id ? people : 1;

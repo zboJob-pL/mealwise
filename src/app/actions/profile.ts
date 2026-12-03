@@ -16,6 +16,7 @@ const schema = z.object({
   height_cm: optInt(50, 250),
   weight_kg: optNum(10, 400),
   activity: z.coerce.number().min(1.1).max(2.2),
+  default_servings: z.preprocess((v) => Number(String(v ?? "1").replace(",", ".")), z.number().min(0.5).max(4).multipleOf(0.5)),
   training_from: optDate,
   training_to: optDate,
   kcal_override: optInt(800, 6000),
@@ -58,4 +59,5 @@ const LABELS: Record<string, string> = {
   carbs_override: "węglowodany",
   training_from: "początek treningów",
   training_to: "koniec treningów",
+  default_servings: "porcje",
 };

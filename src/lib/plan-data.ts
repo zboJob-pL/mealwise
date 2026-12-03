@@ -8,7 +8,7 @@ export async function loadMemberProfiles(supabase: SupabaseClient, householdId: 
   const { data } = await supabase
     .from("household_members")
     .select(
-      "id, display_name, sex, birth_year, height_cm, weight_kg, activity, training_from, training_to, kcal_override, protein_override, fat_override, carbs_override",
+      "id, display_name, default_servings, sex, birth_year, height_cm, weight_kg, activity, training_from, training_to, kcal_override, protein_override, fat_override, carbs_override",
     )
     .eq("household_id", householdId)
     .order("created_at");

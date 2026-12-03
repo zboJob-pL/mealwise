@@ -15,6 +15,8 @@ export type DayMeal = {
   carbs: number;
   /** masa 1 porcji w gramach (0 = nieznana) */
   servingGrams: number;
+  /** ile porcji je dana osoba (domyślnie 1) */
+  servingsFor?: (memberId: string) => number;
 };
 
 /** Cokolwiek, co da się dobrać jako przekąskę (szczegóły: SnackOption w meal-items). */
@@ -26,7 +28,7 @@ export type MemberDay<S extends SnackLike = SnackLike> = {
   memberId: string;
   name: string;
   factor: number;
-  meals: { slot: string; recipeId: string; grams: number | null; kcal: number; protein: number }[];
+  meals: { slot: string; recipeId: string; servings: number; grams: number | null; kcal: number; protein: number }[];
   /** przekąski dobrane przez planer (przy układaniu planu) */
   snacks: S[];
   total: { kcal: number; protein: number };
@@ -68,20 +70,23 @@ export function planDay<S extends SnackLike>(
   maxSnacks = 1,
   extra: (memberId: string) => { kcal: number; protein: number } = () => ({ kcal: 0, protein: 0 }),
 ): MemberDay<S>[] {
-  const mealRows = meals.map((m) => ({
-    slot: m.slot,
-    recipeId: m.recipeId,
-    grams: m.servingGrams > 0 ? Math.round(m.servingGrams / 10) * 10 : null,
-    kcal: Math.round(m.kcal),
-    protein: Math.round(m.protein),
-  }));
-  const mealKcal = mealRows.reduce((s, m) => s + m.kcal, 0);
-  const mealProtein = mealRows.reduce((s, m) => s + m.protein, 0);
-
   return members.map((member) => {
     const t = member.targets;
     const snacks: S[] = [];
     const ex = extra(member.id);
+    const mealRows = meals.map((m) => {
+      const n = m.servingsFor ? m.servingsFor(member.id) : 1;
+      return {
+        slot: m.slot,
+        recipeId: m.recipeId,
+        servings: n,
+        grams: m.servingGrams > 0 && n > 0 ? Math.round((m.servingGrams * n) / 10) * 10 : null,
+        kcal: Math.round(m.kcal * n),
+        protein: Math.round(m.protein * n),
+      };
+    });
+    const mealKcal = mealRows.reduce((s, m) => s + m.kcal, 0);
+    const mealProtein = mealRows.reduce((s, m) => s + m.protein, 0);
     let kcal = mealKcal + ex.kcal;
     let protein = mealProtein + ex.protein;
     while (t && meals.length > 0 && snacks.length < maxSnacks) {

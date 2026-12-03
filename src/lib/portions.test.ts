@@ -92,3 +92,13 @@ describe("kilka przekąsek dziennie", () => {
     expect(k.snacks).toEqual([]);
   });
 });
+
+describe("porcje na osobę", () => {
+  it("każdy może zjeść inną liczbę porcji", () => {
+    const m = { ...meals[1], servingsFor: (id: string) => (id === "k" ? 1.5 : 1) };
+    const [k, a] = planDay([m], [{ id: "k", name: "K", targets: null }, { id: "a", name: "A", targets: null }], []);
+    expect(k.meals[0]).toMatchObject({ servings: 1.5, grams: 680, kcal: 900, protein: 60 });
+    expect(a.meals[0]).toMatchObject({ servings: 1, grams: 450, kcal: 600 });
+    expect(k.total.kcal).toBe(900);
+  });
+});

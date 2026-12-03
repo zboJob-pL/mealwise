@@ -23,6 +23,7 @@ export function ProfileForm({ member, today }: { member: MemberProfileRow; today
     height_cm: s(member.height_cm),
     weight_kg: s(member.weight_kg),
     activity: s(member.activity ?? 1.4),
+    default_servings: s(member.default_servings ?? 1),
     training: Boolean(member.training_from),
     training_from: s(member.training_from) || today,
     training_to: s(member.training_to) || (member.training_from ? "" : addDays(today, 56)),
@@ -87,6 +88,15 @@ export function ProfileForm({ member, today }: { member: MemberProfileRow; today
               <Input name="weight_kg" inputMode="decimal" value={f.weight_kg} onChange={set("weight_kg")} placeholder="75" />
             </Field>
           </div>
+          <Field label="Ile porcji zwykle je" hint="Domyślnie przy każdym daniu w planie. Przy konkretnym daniu zmienisz to w planie.">
+            <Select name="default_servings" value={f.default_servings} onChange={set("default_servings")}>
+              {[0.5, 1, 1.5, 2, 2.5, 3].map((v) => (
+                <option key={v} value={String(v)}>
+                  {String(v).replace(".", ",")} {v === 1 ? "porcja" : v < 5 && Number.isInteger(v) ? "porcje" : "porcji"}
+                </option>
+              ))}
+            </Select>
+          </Field>
           <Field label="Aktywność">
             <Select name="activity" value={f.activity} onChange={set("activity")}>
               {ACTIVITY_LEVELS.map((a) => (
