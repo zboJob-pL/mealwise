@@ -31,7 +31,7 @@ export function RecipeForm({
   photoUrl,
 }: {
   householdId: string;
-  recipe?: Recipe;
+  recipe?: Partial<Recipe>;
   ingredients?: RecipeIngredientRow[];
   photoUrl?: string | null;
 }) {
@@ -428,7 +428,7 @@ export function RecipeForm({
         <div className="mx-auto max-w-3xl pb-3 md:pb-0">
           <Button type="submit" size="lg" className="w-full md:w-auto" disabled={pending || uploading}>
             {pending ? <Loader2 className="size-5 animate-spin" /> : null}
-            {recipe ? "Zapisz zmiany" : "Zapisz przepis"}
+            {recipe?.id ? "Zapisz zmiany" : "Zapisz przepis"}
           </Button>
         </div>
       </div>
