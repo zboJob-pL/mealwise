@@ -12,7 +12,7 @@ export type PlanEntryRow = {
   slot: PlanSlot | "przekaska";
   locked: boolean;
   recipe_id: string | null;
-  session: { cook_date: string } | null;
+  session: { id: string; cook_date: string; extra: Record<string, number> } | null;
   recipe: {
     id: string;
     name: string;

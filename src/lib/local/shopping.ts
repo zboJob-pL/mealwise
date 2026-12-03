@@ -155,6 +155,17 @@ async function compute(householdId: string, scope: ShoppingScope, cookDate?: str
       if (!recipe || eaten <= 0) return [];
       return [{ servings: (Math.max(1, Number(recipe.servings)) * people) / eaten, ingredients: recipeLines(String(recipe.id), s(e.side_ingredient_id)) }];
     }),
+    // „Ugotuj więcej”: dodatkowe porcje dania w dniu gotowania (dla gości, na zapas)
+    ...[...new Set(entries.map((e) => s(e.session_id)).filter((x): x is string => Boolean(x)))].flatMap((sid): ShoppingRecipe[] => {
+      const session = sessions.find((x) => x && String(x.id) === sid);
+      const extra = (session?.extra ?? {}) as Record<string, number>;
+      return Object.entries(extra).flatMap(([recipeId, n]): ShoppingRecipe[] => {
+        const recipe = recipeById.get(recipeId);
+        if (!recipe || !(Number(n) > 0)) return [];
+        const sideId = s(entries.find((e) => e.session_id === sid && e.recipe_id === recipeId)?.side_ingredient_id);
+        return [{ servings: (Math.max(1, Number(recipe.servings)) * people) / Number(n), ingredients: recipeLines(recipeId, sideId) }];
+      });
+    }),
     // dla jednej osoby: dzielnik = liczba domowników (lista liczy porcje na wszystkich)
     ...items.flatMap((i): ShoppingRecipe[] => {
       const share = i.member_id ? people : 1;
