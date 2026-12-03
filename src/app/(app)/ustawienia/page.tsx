@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { HouseholdSettingsForm } from "./household-form";
 import { AddMemberForm, InviteForm, InviteLinkButton } from "./member-forms";
+import { ThemePicker } from "./theme-picker";
 
 export const metadata = { title: "Ustawienia" };
 
@@ -97,6 +98,14 @@ export default async function SettingsPage() {
               ))}
             </Card>
           ) : null}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-muted">Wygląd</h2>
+          <Card className="space-y-2 p-4">
+            <ThemePicker />
+            <p className="px-1 text-xs text-muted">Systemowy zmienia się razem z ustawieniem iPhone’a. Wybór zapisuje się na tym urządzeniu.</p>
+          </Card>
         </section>
 
         <section className="space-y-3">

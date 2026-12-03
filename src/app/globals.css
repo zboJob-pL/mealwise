@@ -25,8 +25,9 @@
   color-scheme: light;
 }
 
+/* Ciemny motyw: według systemu, chyba że w ustawieniach wybrano jasny (data-theme na <html>). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #14110f;
     --surface: #1e1a17;
     --surface-2: #29231f;
@@ -50,6 +51,31 @@
     --elev-accent: 0 10px 24px -10px rgb(255 122 61 / 0.5);
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: #14110f;
+  --surface: #1e1a17;
+  --surface-2: #29231f;
+  --fg: #f7f1eb;
+  --muted: #a99f96;
+  --border: #342d28;
+  --accent: #ff7a3d;
+  --accent-strong: #ff9461;
+  --accent-soft: #3a2317;
+  --accent-fg: #ffffff;
+  --success: #3ccf8e;
+  --success-soft: #16301f;
+  --danger: #ff6b5c;
+  --warn: #f0b03c;
+  --cook: #ff8a52;
+  --cook-soft: #3a2317;
+  --protein: #ff8a52;
+  --carbs: #f5c35c;
+  --fat: #98a5ff;
+  --elev: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -12px rgb(0 0 0 / 0.5);
+  --elev-accent: 0 10px 24px -10px rgb(255 122 61 / 0.5);
+  color-scheme: dark;
 }
 
 @theme inline {
