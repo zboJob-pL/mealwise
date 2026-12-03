@@ -45,3 +45,5 @@ begin
 end $$;
 grant usage on schema tests to authenticated, anon;
 grant execute on function tests.check(boolean, text) to authenticated, anon;
+
+create publication supabase_realtime;
