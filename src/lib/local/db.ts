@@ -46,6 +46,7 @@ export const SYNC_TABLES = {
   shopping_lists: { key: ["id"], indexes: "household_id,created_at" },
   shopping_items: { key: ["id"], indexes: "list_id,ingredient_id" },
   household_ingredient_prefs: { key: ["household_id", "ingredient_id"], indexes: "ingredient_id" },
+  meal_items: { key: ["id"], indexes: "household_id,date,ingredient_id,recipe_id,member_id" },
 } as const;
 
 export type SyncTable = keyof typeof SYNC_TABLES;
@@ -58,6 +59,9 @@ export const CASCADES: { parent: SyncTable; child: SyncTable; fk: string }[] = [
   { parent: "meal_plans", child: "cooking_sessions", fk: "plan_id" },
   { parent: "meal_plans", child: "meal_plan_entries", fk: "plan_id" },
   { parent: "shopping_lists", child: "shopping_items", fk: "list_id" },
+  { parent: "ingredients", child: "meal_items", fk: "ingredient_id" },
+  { parent: "recipes", child: "meal_items", fk: "recipe_id" },
+  { parent: "household_members", child: "meal_items", fk: "member_id" },
 ];
 
 function storeSpec(table: SyncTable) {
@@ -74,7 +78,10 @@ class LocalDb extends Dexie {
     super("mealwise");
     const stores: Record<string, string> = { outbox: "++seq", meta: "key" };
     for (const t of Object.keys(SYNC_TABLES) as SyncTable[]) stores[t] = storeSpec(t);
-    this.version(1).stores(stores);
+    // v2: rzeczy w posiłkach (meal_items) i nowe kolumny w starych tabelach: pełne pobranie od nowa
+    this.version(2)
+      .stores(stores)
+      .upgrade((tx) => tx.table("meta").delete("cursor"));
   }
 
   t(table: SyncTable): Table<Row, unknown> {

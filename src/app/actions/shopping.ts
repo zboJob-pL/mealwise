@@ -24,27 +24,48 @@ async function activeList() {
   return { ...ctx, listId: list.id as string };
 }
 
+type IngredientRow = {
+  id: string;
+  name: string;
+  department: string;
+  default_unit: string;
+  package_g: number | null;
+  package_label: string | null;
+  pantry: boolean;
+  unit_conversions: { unit: string; grams: number }[];
+};
+
+type RecipeRow = {
+  servings: number;
+  recipe_ingredients: { amount: number; unit: string; serve_with: boolean; position: number; ingredient: IngredientRow }[];
+};
+
 type EntryRow = {
   date: string;
+  side_ingredient_id: string | null;
   session: { cook_date: string } | null;
-  recipe: {
-    servings: number;
-    recipe_ingredients: {
-      amount: number;
-      unit: string;
-      ingredient: {
-        id: string;
-        name: string;
-        department: string;
-        default_unit: string;
-        package_g: number | null;
-        package_label: string | null;
-        pantry: boolean;
-        unit_conversions: { unit: string; grams: number }[];
-      };
-    }[];
-  } | null;
+  recipe: RecipeRow | null;
 };
+
+type ItemRow = {
+  date: string;
+  member_id: string | null;
+  amount: number;
+  unit: string;
+  ingredient: IngredientRow | null;
+  recipe: RecipeRow | null;
+};
+
+const INGREDIENT_COLS =
+  "id, name, department, default_unit, package_g, package_label, pantry, unit_conversions(unit, grams)";
+const RECIPE_COLS = `servings, recipe_ingredients(amount, unit, serve_with, position, ingredient:ingredients(${INGREDIENT_COLS}))`;
+
+/** Składniki przepisu do kupienia: bez dodatków do wyboru, z wyjątkiem wybranego (albo domyślnego). */
+function recipeLines(recipe: RecipeRow, sideId: string | null) {
+  const sides = recipe.recipe_ingredients.filter((ri) => ri.serve_with).sort((a, b) => a.position - b.position);
+  const side = sides.find((ri) => ri.ingredient.id === sideId) ?? sides[0];
+  return recipe.recipe_ingredients.filter((ri) => !ri.serve_with || ri === side);
+}
 
 /** scope "plan": dni ostatnio ułożonego planu (od dziś); "session": najbliższa sesja gotowania. */
 export async function generateShoppingList(scope: "plan" | "session"): Promise<{ error?: string; count?: number }> {
@@ -67,7 +88,7 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
     supabase
       .from("meal_plan_entries")
       .select(
-        "date, session:cooking_sessions(cook_date), recipe:recipes(servings, recipe_ingredients(amount, unit, ingredient:ingredients(id, name, department, default_unit, package_g, package_label, pantry, unit_conversions(unit, grams)))), plan:meal_plans!inner(household_id)",
+        `date, side_ingredient_id, session:cooking_sessions(cook_date), recipe:recipes(${RECIPE_COLS}), plan:meal_plans!inner(household_id)`,
       )
       .eq("plan.household_id", household.id)
       .gte("date", scope === "plan" ? rangeFrom : today)
@@ -91,29 +112,59 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
     entries = entries.filter((e) => e.session?.cook_date === next);
   }
 
-  const meals: ShoppingRecipe[] = entries.map((e) => ({
-    servings: e.recipe!.servings,
-    ingredients: e.recipe!.recipe_ingredients.map((ri) => {
-      const pref = prefs.get(ri.ingredient.id);
-      const hasPackagePref = pref && pref.package_g !== null;
-      return {
-        amount: Number(ri.amount),
-        unit: ri.unit,
-        ingredient: {
-          id: ri.ingredient.id,
-          name: ri.ingredient.name,
-          department: ri.ingredient.department,
-          default_unit: ri.ingredient.default_unit,
-          conversions: Object.fromEntries(ri.ingredient.unit_conversions.map((c) => [c.unit, Number(c.grams)])),
-          package_g: hasPackagePref ? Number(pref.package_g) : ri.ingredient.package_g === null ? null : Number(ri.ingredient.package_g),
-          package_label: hasPackagePref ? pref.package_label : ri.ingredient.package_label,
-          pantry: pref?.pantry ?? ri.ingredient.pantry,
-        },
-      };
-    }),
-  }));
-  const lines = buildShoppingList(meals, eaters ?? 1);
   const dates = entries.map((e) => e.date).sort();
+  const from = scope === "plan" ? rangeFrom : dates[0];
+  const to = scope === "plan" ? rangeTo : dates[dates.length - 1];
+  // rzeczy dopisane do posiłków i przekąski w tych dniach
+  const { data: itemRows } = await supabase
+    .from("meal_items")
+    .select(`date, member_id, amount, unit, ingredient:ingredients(${INGREDIENT_COLS}), recipe:recipes(${RECIPE_COLS})`)
+    .eq("household_id", household.id)
+    .gte("date", from)
+    .lte("date", to);
+  const items = (itemRows ?? []) as unknown as ItemRow[];
+
+  const toShopping = (ri: { amount: number; unit: string; ingredient: IngredientRow }) => {
+    const pref = prefs.get(ri.ingredient.id);
+    const hasPackagePref = pref && pref.package_g !== null;
+    return {
+      amount: Number(ri.amount),
+      unit: ri.unit,
+      ingredient: {
+        id: ri.ingredient.id,
+        name: ri.ingredient.name,
+        department: ri.ingredient.department,
+        default_unit: ri.ingredient.default_unit,
+        conversions: Object.fromEntries(ri.ingredient.unit_conversions.map((c) => [c.unit, Number(c.grams)])),
+        package_g: hasPackagePref ? Number(pref.package_g) : ri.ingredient.package_g === null ? null : Number(ri.ingredient.package_g),
+        package_label: hasPackagePref ? pref.package_label : ri.ingredient.package_label,
+        pantry: pref?.pantry ?? ri.ingredient.pantry,
+      },
+    };
+  };
+  const people = Math.max(1, eaters ?? 1);
+
+  const meals: ShoppingRecipe[] = [
+    ...entries.map((e) => ({
+      servings: e.recipe!.servings,
+      ingredients: recipeLines(e.recipe!, e.side_ingredient_id).map(toShopping),
+    })),
+    // dla jednej osoby: dzielnik = liczba domowników (lista liczy porcje na wszystkich)
+    ...items.flatMap((i): ShoppingRecipe[] => {
+      const share = i.member_id ? people : 1;
+      if (i.ingredient) return [{ servings: share, ingredients: [toShopping({ amount: i.amount, unit: i.unit, ingredient: i.ingredient })] }];
+      if (i.recipe && Number(i.amount) > 0) {
+        return [
+          {
+            servings: (Math.max(1, i.recipe.servings) * share) / Number(i.amount),
+            ingredients: recipeLines(i.recipe, null).map(toShopping),
+          },
+        ];
+      }
+      return [];
+    }),
+  ];
+  const lines = buildShoppingList(meals, people);
 
   const { error } = await supabase.rpc("sync_shopping_list", {
     p_list: listId,

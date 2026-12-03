@@ -1,13 +1,15 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import { ChefHat, Cookie, Microwave } from "lucide-react";
+import { ChefHat, Microwave } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { diffDays, formatDayPL } from "@/lib/dates";
+import type { MealItem } from "@/lib/meal-items";
 import type { PlanEntryRow } from "@/lib/plan-view";
 import type { MemberDay } from "@/lib/portions";
 import { Card } from "@/components/ui/card";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
 import { LockDayButton, SwapButton } from "./plan-controls";
+import { AddItemButton, ItemRow, SideChip } from "./meal-items";
 
 const SLOTS = [
   { id: "sniadanie", label: "Śniadanie" },
@@ -26,7 +28,8 @@ export function DayCard({
   portions,
   photos = {},
   meId,
-  snackSlots = 1,
+  items = [],
+  members = [],
 }: {
   date: string;
   entries: PlanEntryRow[];
@@ -37,14 +40,24 @@ export function DayCard({
   photos?: Record<string, string>;
   /** id zalogowanego domownika: jego porcja jest wyróżniona */
   meId?: string;
-  /** ile wierszy przekąsek między posiłkami (ustawienie gospodarstwa) */
-  snackSlots?: number;
+  /** dopisane rzeczy i przekąski tego dnia */
+  items?: MealItem[];
+  /** domownicy (imiona przy rzeczach tylko dla jednej osoby) */
+  members?: { id: string; display_name: string }[];
 }) {
   const isToday = date === today;
   const isPast = date < today;
   const locked = entries.length > 0 && entries.every((e) => e.locked);
   const label = isToday ? "Dziś" : diffDays(date, today) === 1 ? "Jutro" : null;
   const showPortions = portions && portions.length > 0;
+  // dopisywanie i zmiany rzeczy w posiłkach: od dziś (także na ekranie „Dziś”)
+  const canEditItems = !isPast;
+  const ownerName = (i: MealItem) =>
+    i.member_id ? (i.member_id === meId ? "tylko Ty" : `tylko ${members.find((m) => m.id === i.member_id)?.display_name ?? "domownik"}`) : null;
+  // najpierw moje i wspólne, potem cudze
+  const visible = [...items].sort((a, b) => Number(Boolean(a.member_id) && a.member_id !== meId) - Number(Boolean(b.member_id) && b.member_id !== meId));
+  const snacksAt = (i: number) =>
+    visible.filter((x) => x.slot === "przekaska" && (i === SLOTS.length - 1 ? x.position >= i : x.position === i));
 
   return (
     <Card id={`dzien-${date}`} className={cn("scroll-mt-24 overflow-hidden", isToday && "ring-2 ring-accent", isPast && "opacity-60")}>
@@ -129,6 +142,11 @@ export function DayCard({
                           <span>z {formatDayPL(entry.session.cook_date, { weekday: "short" })}</span>
                         ) : null}
                       </p>
+                      {entry.side ? (
+                        <div className="mt-1">
+                          <SideChip entryId={entry.id} side={entry.side} sides={entry.sides} editable={canEditItems} />
+                        </div>
+                      ) : null}
                       {mine?.grams ? (
                         <p className="mt-1">
                           <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-strong">
@@ -141,56 +159,29 @@ export function DayCard({
                     <p className="text-sm text-muted">Nic nie zaplanowano</p>
                   )}
                 </div>
-                {editable && entry && !isPast && !entry.locked ? <SwapButton entryId={entry.id} /> : null}
+                <div className="flex shrink-0 flex-col items-center">
+                  {editable && entry && !isPast && !entry.locked ? <SwapButton entryId={entry.id} /> : null}
+                  {canEditItems ? <AddItemButton date={date} slot={slot.id} meId={meId} /> : null}
+                </div>
               </li>
-              {showPortions && slotIndex < snackSlots ? <SnackRow portions={portions} index={slotIndex} meId={meId} /> : null}
+              {visible
+                .filter((x) => x.slot === slot.id)
+                .map((x) => (
+                  <li key={x.id} className="pl-[4.5rem]">
+                    <ItemRow item={x} ownerName={ownerName(x)} editable={canEditItems} />
+                  </li>
+                ))}
+              {snacksAt(slotIndex).map((x) => (
+                <li key={x.id}>
+                  <ItemRow item={x} ownerName={ownerName(x)} editable={canEditItems} snack />
+                </li>
+              ))}
             </Fragment>
           );
         })}
       </ul>
       {portions && portions.some((p) => p.targets) ? <PortionSummary portions={portions} /> : null}
     </Card>
-  );
-}
-
-/** Przekąska między posiłkami jak zwykły posiłek: dobierana tylko, gdy brakuje do celu. */
-function SnackRow({ portions, index, meId }: { portions: MemberDay[]; index: number; meId?: string }) {
-  const withSnack = portions.filter((p) => p.snacks.length > index);
-  const first = withSnack[0]?.snacks[index];
-  const sameForAll =
-    first && withSnack.length === portions.length && withSnack.every((p) => p.snacks[index].id === first.id);
-  return (
-    <li className="flex items-center gap-3 rounded-2xl p-2">
-      <div className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-surface-2 text-muted">
-        <Cookie className="size-6" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-accent">Przekąska</p>
-        {withSnack.length === 0 ? (
-          <p className="text-sm text-muted">Nie trzeba, posiłki wystarczą</p>
-        ) : sameForAll ? (
-          <>
-            <p className="font-semibold leading-snug">
-              {first.name} <span className="font-normal text-muted">{first.amount}</span>
-            </p>
-            <p className="mt-0.5 text-xs text-muted">
-              <span className="font-semibold text-fg/80">{first.kcal} kcal</span> · {first.protein} g białka
-            </p>
-          </>
-        ) : (
-          <ul className="mt-0.5 space-y-0.5 text-sm">
-            {portions.map((p) => {
-              const s = p.snacks[index];
-              return (
-                <li key={p.memberId} className={cn(p.memberId === meId ? "font-semibold" : "text-muted")}>
-                  {p.name}: {s ? `${s.name} ${s.amount}` : "bez przekąski"}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </li>
   );
 }
 

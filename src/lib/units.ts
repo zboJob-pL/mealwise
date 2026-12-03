@@ -64,6 +64,7 @@ const UNIT_FORMS: Record<string, [string, string, string, string]> = {
   kromka: ["kromka", "kromki", "kromek", "kromki"],
   plaster: ["plaster", "plastry", "plastrów", "plastra"],
   puszka: ["puszka", "puszki", "puszek", "puszki"],
+  porcja: ["porcja", "porcje", "porcji", "porcji"],
 };
 
 /** Jednostka w poprawnej formie dla liczby, np. 1 łyżka, 2 łyżki, 5 łyżek, 1,5 łyżki. */

@@ -139,7 +139,7 @@ export function RecipeDetailView({ id }: { id: string }) {
               </div>
             </div>
             <ul className="divide-y divide-border">
-              {ingredients.map((ri) => (
+              {ingredients.filter((ri) => !ri.serve_with).map((ri) => (
                 <li key={ri.id} className="flex items-baseline justify-between gap-3 py-2.5">
                   <span>
                     {ri.ingredient.name}
@@ -151,6 +151,18 @@ export function RecipeDetailView({ id }: { id: string }) {
                 </li>
               ))}
             </ul>
+            {ingredients.some((ri) => ri.serve_with) ? (
+              <div className="mt-3 rounded-2xl bg-accent-soft/60 p-3">
+                <p className="text-sm font-semibold">Podawaj z (do wyboru)</p>
+                <p className="mt-0.5 text-sm text-muted">
+                  {ingredients
+                    .filter((ri) => ri.serve_with)
+                    .map((ri) => `${ri.ingredient.name} ${formatAmount(Number(ri.amount) * scale)} ${unitFor(Number(ri.amount) * scale, ri.unit)}`)
+                    .join(" albo ")}
+                </p>
+                <p className="mt-1 text-xs text-muted">Pierwszy jest domyślny. W planie zmienisz go jednym dotknięciem.</p>
+              </div>
+            ) : null}
           </Card>
 
           {recipe.steps.length > 0 ? (

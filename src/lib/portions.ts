@@ -17,16 +17,18 @@ export type DayMeal = {
   servingGrams: number;
 };
 
-export type SnackOption = { id: string; name: string; amount: string; kcal: number; protein: number };
+/** Cokolwiek, co da się dobrać jako przekąskę (szczegóły: SnackOption w meal-items). */
+export type SnackLike = { id: string; kcal: number; protein: number };
 
 export type MemberInput = { id: string; name: string; targets: Macros | null };
 
-export type MemberDay = {
+export type MemberDay<S extends SnackLike = SnackLike> = {
   memberId: string;
   name: string;
   factor: number;
   meals: { slot: string; recipeId: string; grams: number | null; kcal: number; protein: number }[];
-  snacks: SnackOption[];
+  /** przekąski dobrane przez planer (przy układaniu planu) */
+  snacks: S[];
   total: { kcal: number; protein: number };
   targets: Macros | null;
 };
@@ -41,12 +43,7 @@ const KCAL_OVERSHOOT = 100;
  * Następna przekąska dnia (zwykły posiłek między posiłkami, ich liczba to ustawienie gospodarstwa).
  * Większość kcal ma pochodzić z posiłków: przekąski są różne, a mały niedobór zostaje.
  */
-export function pickSnack(
-  kcalGap: number,
-  proteinGap: number,
-  options: SnackOption[],
-  used: SnackOption[] = [],
-): SnackOption | null {
+export function pickSnack<S extends SnackLike>(kcalGap: number, proteinGap: number, options: S[], used: S[] = []): S | null {
   if (kcalGap <= KCAL_TOLERANCE && proteinGap <= PROTEIN_TOLERANCE_G) return null;
   // różne przekąski w ciągu dnia, nie kilka razy to samo
   const usable = options.filter((s) => s.kcal > 0 && !used.some((u) => u.id === s.id));
@@ -60,12 +57,17 @@ export function pickSnack(
   return [...fitting].sort((a, b) => Math.abs(kcalGap - a.kcal) - Math.abs(kcalGap - b.kcal) || b.protein - a.protein)[0];
 }
 
-export function planDay(
+/**
+ * Dzień każdego domownika: te same porcje posiłków, a przy układaniu planu (maxSnacks > 0) przekąski do celu.
+ * `extra`: to, co osoba już ma poza posiłkami (dopisane produkty, przekąski).
+ */
+export function planDay<S extends SnackLike>(
   meals: DayMeal[],
   members: MemberInput[],
-  snackOptions: SnackOption[],
+  snackOptions: S[],
   maxSnacks = 1,
-): MemberDay[] {
+  extra: (memberId: string) => { kcal: number; protein: number } = () => ({ kcal: 0, protein: 0 }),
+): MemberDay<S>[] {
   const mealRows = meals.map((m) => ({
     slot: m.slot,
     recipeId: m.recipeId,
@@ -78,9 +80,10 @@ export function planDay(
 
   return members.map((member) => {
     const t = member.targets;
-    const snacks: SnackOption[] = [];
-    let kcal = mealKcal;
-    let protein = mealProtein;
+    const snacks: S[] = [];
+    const ex = extra(member.id);
+    let kcal = mealKcal + ex.kcal;
+    let protein = mealProtein + ex.protein;
     while (t && meals.length > 0 && snacks.length < maxSnacks) {
       const snack = pickSnack(t.kcal - kcal, t.protein - protein, snackOptions, snacks);
       if (!snack) break;

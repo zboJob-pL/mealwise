@@ -5,10 +5,21 @@
  */
 import { addDays, diffDays, todayPL } from "@/lib/dates";
 import { MAX_PLAN_DAYS, generatePlan, suggestAlternatives, type PlanEntry, type PlannerRecipe, type PlanSlot } from "@/lib/planner";
-import { buildSnackOptions, type MemberProfileRow, type PlanEntryRow } from "@/lib/plan-view";
+import {
+  chosenSide,
+  resolveItem,
+  sideOptions,
+  snackOptions,
+  type FoodIngredient,
+  type FoodRecipe,
+  type MealItem,
+  type MealItemRow,
+  type SideOption,
+} from "@/lib/meal-items";
+import { autoSnacksForDay, type MemberProfileRow, type PlanEntryRow } from "@/lib/plan-view";
 import type { Household } from "@/lib/types";
 import { localDb, type Row } from "./db";
-import { localRpc, localUpdate } from "./sync";
+import { localDelete, localInsert, localRpc, localUpdate } from "./sync";
 
 type R = Record<string, unknown>;
 
@@ -17,8 +28,104 @@ async function householdPlanIds(householdId: string) {
   return plans.map((p) => String(p.id));
 }
 
-/** Wpisy planu gospodarstwa w zakresie dat, z przepisem i sesją (jak loadEntriesBetween na serwerze). */
-export async function localEntriesBetween(householdId: string, from: string, to: string): Promise<PlanEntryRow[]> {
+/** Produkty (katalog globalny + własne gospodarstwa) i przepisy z lokalnej bazy. */
+export async function loadFoodCatalog(householdId: string) {
+  const db = localDb();
+  const [ingredients, conversions, recipes, prefs] = await Promise.all([
+    db.t("ingredients").filter((i) => !i.household_id || i.household_id === householdId).toArray(),
+    db.t("unit_conversions").toArray(),
+    db.t("recipes").where("household_id").equals(householdId).toArray(),
+    db.t("household_ingredient_prefs").filter((p) => p.household_id === householdId).toArray(),
+  ]);
+  // ustawienie gospodarstwa wygrywa z katalogiem (0 = nie proponuj jako przekąski)
+  const snackPref = new Map(
+    prefs.filter((p) => p.snack_amount != null).map((p) => [String(p.ingredient_id), Number(p.snack_amount)]),
+  );
+  const convByIngredient = new Map<string, Record<string, number>>();
+  for (const c of conversions) {
+    const m = convByIngredient.get(String(c.ingredient_id)) ?? {};
+    m[String(c.unit)] = Number(c.grams);
+    convByIngredient.set(String(c.ingredient_id), m);
+  }
+  const ingredientById = new Map<string, FoodIngredient & { household_id: string | null; department: string }>(
+    ingredients.map((i) => [
+      String(i.id),
+      {
+        id: String(i.id),
+        name: String(i.name),
+        household_id: (i.household_id as string | null) ?? null,
+        department: String(i.department ?? "inne"),
+        default_unit: String(i.default_unit),
+        kcal: Number(i.kcal),
+        protein: Number(i.protein),
+        fat: Number(i.fat),
+        carbs: Number(i.carbs),
+        conversions: convByIngredient.get(String(i.id)) ?? {},
+        snack_amount: snackPref.has(String(i.id))
+          ? snackPref.get(String(i.id))! || null
+          : i.snack_amount == null
+            ? null
+            : Number(i.snack_amount),
+      },
+    ]),
+  );
+  const recipeById = new Map<string, FoodRecipe & { photo_path: string | null }>(
+    recipes.map((r) => [
+      String(r.id),
+      {
+        id: String(r.id),
+        name: String(r.name),
+        kcal_per_serving: Number(r.kcal_per_serving),
+        protein_per_serving: Number(r.protein_per_serving),
+        fat_per_serving: Number(r.fat_per_serving),
+        carbs_per_serving: Number(r.carbs_per_serving),
+        meal_types: (r.meal_types as string[]) ?? [],
+        tags: (r.tags as string[]) ?? [],
+        photo_path: (r.photo_path as string | null) ?? null,
+      },
+    ]),
+  );
+  return { ingredients: ingredientById, recipes: recipeById };
+}
+
+export type FoodCatalog = Awaited<ReturnType<typeof loadFoodCatalog>>;
+
+/** Dodatki do wyboru w przepisach (składniki z flagą serve_with). */
+async function recipeSides(recipeIds: string[], recipes: Map<string, Row>, catalog: FoodCatalog) {
+  const rows = await localDb()
+    .t("recipe_ingredients")
+    .where("recipe_id")
+    .anyOf(recipeIds)
+    .filter((ri) => Boolean(ri.serve_with))
+    .toArray();
+  const byRecipe = new Map<string, SideOption[]>();
+  for (const id of recipeIds) {
+    const own = rows.filter((r) => r.recipe_id === id);
+    if (own.length === 0) continue;
+    byRecipe.set(
+      id,
+      sideOptions(
+        own.map((r) => ({
+          ingredient_id: String(r.ingredient_id),
+          amount: Number(r.amount),
+          unit: String(r.unit),
+          position: Number(r.position ?? 0),
+        })),
+        Number(recipes.get(id)?.servings ?? 1),
+        catalog.ingredients,
+      ),
+    );
+  }
+  return byRecipe;
+}
+
+/** Wpisy planu gospodarstwa w zakresie dat, z przepisem, sesją i dodatkiem (jak loadEntriesBetween na serwerze). */
+export async function localEntriesBetween(
+  householdId: string,
+  from: string,
+  to: string,
+  catalog?: FoodCatalog,
+): Promise<PlanEntryRow[]> {
   const db = localDb();
   const planIds = await householdPlanIds(householdId);
   if (planIds.length === 0) return [];
@@ -33,11 +140,15 @@ export async function localEntriesBetween(householdId: string, from: string, to:
   const [recipes, sessions] = await Promise.all([db.t("recipes").bulkGet(recipeIds), db.t("cooking_sessions").bulkGet(sessionIds)]);
   const recipeById = new Map(recipes.filter(Boolean).map((r) => [String(r!.id), r!]));
   const sessionById = new Map(sessions.filter(Boolean).map((s) => [String(s!.id), s!]));
+  const sides = catalog ? await recipeSides([...recipeById.keys()], recipeById, catalog) : new Map<string, SideOption[]>();
   return entries
-    .map((e) => {
+    .map((e): PlanEntryRow => {
       const r = e.recipe_id ? recipeById.get(String(e.recipe_id)) : undefined;
       const s = e.session_id ? sessionById.get(String(e.session_id)) : undefined;
+      const options = r ? (sides.get(String(r.id)) ?? []) : [];
       return {
+        sides: options,
+        side: chosenSide(options, (e.side_ingredient_id as string | null) ?? null),
         id: String(e.id),
         date: String(e.date),
         slot: e.slot as PlanEntryRow["slot"],
@@ -65,25 +176,38 @@ export async function localEntriesBetween(householdId: string, from: string, to:
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Rzeczy dopisane do posiłków i przekąski gospodarstwa w zakresie dat. */
+export async function localMealItemsBetween(householdId: string, from: string, to: string, catalog: FoodCatalog) {
+  const rows = await localDb()
+    .t("meal_items")
+    .where("household_id")
+    .equals(householdId)
+    .filter((i) => String(i.date) >= from && String(i.date) <= to)
+    .toArray();
+  return rows
+    .map((r) => resolveItem(r as unknown as MealItemRow, catalog.ingredients, catalog.recipes))
+    .filter((i): i is MealItem => i !== null)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.position - b.position || a.name.localeCompare(b.name, "pl"));
+}
+
 /** Wszystko, czego potrzebuje ekran planu i „Dziś”. */
 export async function loadLocalPlanView(householdId: string, from: string, to: string) {
   const db = localDb();
-  const [household, entries, members, recipes, products] = await Promise.all([
+  const catalog = await loadFoodCatalog(householdId);
+  const [household, entries, members, items] = await Promise.all([
     db.t("households").get(householdId),
-    localEntriesBetween(householdId, from, to),
+    localEntriesBetween(householdId, from, to, catalog),
     db.t("household_members").where("household_id").equals(householdId).toArray(),
-    db.t("recipes").where("household_id").equals(householdId).toArray(),
-    db.t("ingredients").filter((i) => i.household_id === null || i.household_id === undefined).toArray(),
+    localMealItemsBetween(householdId, from, to, catalog),
   ]);
-  const snackRecipes = recipes.filter((r) => ((r.meal_types as string[]) ?? []).includes("przekaska"));
   return {
     household: (household as unknown as Household | undefined) ?? null,
     entries,
+    items,
     members: (members as unknown as MemberProfileRow[]).sort((a, b) =>
       String((a as R).created_at).localeCompare(String((b as R).created_at)),
     ),
-    snacks: buildSnackOptions(snackRecipes as never, products as never),
-    recipeCount: recipes.length,
+    recipeCount: catalog.recipes.size,
   };
 }
 
@@ -111,7 +235,7 @@ export async function localPlannerRecipes(householdId: string): Promise<PlannerR
  * Zablokowane dni zostają. Na serwer idzie to samo przez plan_range z tymi samymi id.
  */
 export async function generatePlanLocal(
-  household: Pick<Household, "id" | "cook_every_days" | "max_prep_minutes">,
+  household: Pick<Household, "id" | "cook_every_days" | "max_prep_minutes" | "snacks_per_day">,
   startDate: string,
   days: number,
 ): Promise<{ error?: string; warnings?: string[] }> {
@@ -224,7 +348,174 @@ export async function generatePlanLocal(
       await db.t("meal_plans").bulkDelete(allPlans.filter((id) => id !== planId && !usedPlans.has(id)));
     },
   );
+  const lockedDates = new Set(lockedRows.map((e) => e.date));
+  await refreshAutoSnacks(household, dateRangeBetween(from, to).filter((d) => !lockedDates.has(d)));
   return { warnings: result.warnings };
+}
+
+function dateRangeBetween(from: string, to: string) {
+  const out: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+
+/**
+ * Przekąski dobrane przez planer na podane dni: stare automatyczne znikają, nowe są zapisane jak zwykłe
+ * rzeczy w planie (można je wymienić, zmienić ilość albo usunąć). Dopisane ręcznie zostają i się liczą.
+ */
+async function refreshAutoSnacks(
+  household: Pick<Household, "id" | "snacks_per_day">,
+  dates: string[],
+  makeId: (date: string, memberId: string, position: number) => Promise<string> | string = () => crypto.randomUUID(),
+) {
+  if (dates.length === 0) return;
+  const db = localDb();
+  const from = dates[0];
+  const to = dates[dates.length - 1];
+  const catalog = await loadFoodCatalog(household.id);
+  const [entries, items, members] = await Promise.all([
+    localEntriesBetween(household.id, from, to, catalog),
+    localMealItemsBetween(household.id, from, to, catalog),
+    db.t("household_members").where("household_id").equals(household.id).toArray(),
+  ]);
+  const options = snackOptions([...catalog.recipes.values()], [...catalog.ingredients.values()]);
+  const max = Number(household.snacks_per_day ?? 1);
+  for (const date of dates) {
+    for (const old of items.filter((i) => i.date === date && i.auto && i.slot === "przekaska")) {
+      await localDelete("meal_items", { id: old.id });
+    }
+    const manual = items.filter((i) => i.date === date && !(i.auto && i.slot === "przekaska"));
+    const snacks = autoSnacksForDay(date, entries, members as unknown as MemberProfileRow[], manual, options, max);
+    for (const { memberId, snack, position } of snacks) {
+      await localInsert("meal_items", {
+        id: await makeId(date, memberId, position),
+        household_id: household.id,
+        date,
+        slot: "przekaska",
+        position,
+        member_id: memberId,
+        ingredient_id: snack.kind === "ingredient" ? snack.id : null,
+        recipe_id: snack.kind === "recipe" ? snack.id : null,
+        amount: snack.amount,
+        unit: snack.unit,
+        auto: true,
+      });
+    }
+  }
+}
+
+/** Stałe id z tekstu (ten sam dzień i osoba na dwóch telefonach = ta sama przekąska, bez dubli). */
+async function stableId(text: string) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+  const hex = [...hash.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Jednorazowo po aktualizacji: plan ułożony wcześniej dostaje zapisane przekąski (dotąd były liczone na bieżąco),
+ * na dni od dziś, które mają posiłki i jeszcze nie mają żadnej przekąski.
+ */
+export async function ensureStoredSnacks(household: Pick<Household, "id" | "snacks_per_day">) {
+  const db = localDb();
+  const flag = `snacks_v1:${household.id}`;
+  if (await db.meta.get(flag)) return;
+  await db.meta.put({ key: flag, value: Date.now() });
+  const today = todayPL();
+  const to = addDays(today, 30);
+  const [entries, items] = await Promise.all([
+    localEntriesBetween(household.id, today, to),
+    db.t("meal_items").where("household_id").equals(household.id).toArray(),
+  ]);
+  const withSnacks = new Set(items.filter((i) => i.slot === "przekaska").map((i) => String(i.date)));
+  const dates = [...new Set(entries.filter((e) => e.recipe_id).map((e) => e.date))]
+    .filter((d) => !withSnacks.has(d))
+    .sort();
+  for (const date of dates) {
+    await refreshAutoSnacks(household, [date], (d, m, p) => stableId(`${household.id}|${d}|${m}|${p}|przekaska-v1`));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Rzeczy w posiłkach (produkty, przepisy, przekąski) i dodatki do wyboru
+
+export type NewMealItem = Pick<MealItemRow, "date" | "slot" | "position" | "member_id" | "ingredient_id" | "recipe_id" | "amount" | "unit">;
+
+export async function addMealItemLocal(householdId: string, item: NewMealItem) {
+  await localInsert("meal_items", { id: crypto.randomUUID(), household_id: householdId, ...item, auto: false });
+}
+
+export async function updateMealItemLocal(
+  id: string,
+  patch: Partial<Pick<MealItemRow, "amount" | "unit" | "ingredient_id" | "recipe_id" | "member_id">>,
+) {
+  await localUpdate("meal_items", { id }, patch);
+}
+
+export async function deleteMealItemLocal(id: string) {
+  await localDelete("meal_items", { id });
+}
+
+/** Czy produkt proponować jako przekąskę i w jakiej porcji (null = nie proponuj). */
+export async function setSnackAmountLocal(householdId: string, ingredientId: string, amount: number | null) {
+  const key = { household_id: householdId, ingredient_id: ingredientId };
+  const value = { snack_amount: amount ?? 0, updated_at: new Date().toISOString() };
+  const existing = await localDb().t("household_ingredient_prefs").get([householdId, ingredientId]);
+  if (existing) await localUpdate("household_ingredient_prefs", key, value);
+  else await localInsert("household_ingredient_prefs", { ...key, ...value });
+}
+
+/**
+ * Własny produkt w katalogu domu (np. baton, jogurt ze sklepu). `per`: wartości podane na 1 szt. albo na 100 g.
+ * Bez wagi sztuki liczymy 1 szt. = 100 g (wtedy wartości na sztukę = na 100 g).
+ */
+export async function createOwnFoodLocal(
+  householdId: string,
+  food: {
+    name: string;
+    department: string;
+    per: "szt." | "100 g";
+    pieceGrams: number | null;
+    kcal: number;
+    protein: number;
+    fat: number;
+    carbs: number;
+    snack: boolean;
+  },
+): Promise<{ error?: string; id?: string }> {
+  const name = food.name.trim().replace(/\s+/g, " ");
+  if (!name || name.length > 80) return { error: "Podaj nazwę (do 80 znaków)." };
+  const db = localDb();
+  const lower = name.toLocaleLowerCase("pl");
+  const clash = await db
+    .t("ingredients")
+    .filter((i) => (!i.household_id || i.household_id === householdId) && String(i.name).toLocaleLowerCase("pl") === lower)
+    .first();
+  if (clash) return { error: "Taki produkt już jest w katalogu. Wyszukaj go na liście." };
+  const perPiece = food.per === "szt.";
+  const pieceGrams = perPiece ? (food.pieceGrams && food.pieceGrams > 0 ? food.pieceGrams : 100) : null;
+  const f = perPiece ? 100 / pieceGrams! : 1;
+  const r1 = (n: number) => Math.round(n * f * 100) / 100;
+  const id = crypto.randomUUID();
+  await localInsert("ingredients", {
+    id,
+    household_id: householdId,
+    name,
+    department: food.department,
+    default_unit: perPiece ? "szt." : "g",
+    kcal: r1(food.kcal),
+    protein: r1(food.protein),
+    fat: r1(food.fat),
+    carbs: r1(food.carbs),
+    nutrition_source: "recznie",
+    snack_amount: food.snack ? (perPiece ? 1 : 100) : null,
+  });
+  if (perPiece) await localInsert("unit_conversions", { ingredient_id: id, unit: "szt.", grams: pieceGrams });
+  return { id };
+}
+
+/** Dodatek do posiłku z planu (np. dżem zamiast twarogu). */
+export async function setEntrySideLocal(entryId: string, ingredientId: string) {
+  await localUpdate("meal_plan_entries", { id: entryId }, { side_ingredient_id: ingredientId });
 }
 
 /** Wpisy zamieniane razem: to samo danie z tej samej sesji (obiad/kolacja) albo pojedynczy posiłek. */

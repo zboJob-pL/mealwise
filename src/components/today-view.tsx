@@ -1,9 +1,10 @@
 "use client";
+import { useEffect } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { BookOpen, CalendarDays, ChefHat, Flame, Loader2 } from "lucide-react";
 import { addDays, todayPL } from "@/lib/dates";
-import { loadLocalPlanView } from "@/lib/local/plan";
+import { ensureStoredSnacks, loadLocalPlanView } from "@/lib/local/plan";
 import { usePhotoUrls } from "@/lib/local/photos";
 import { portionsForDay } from "@/lib/plan-view";
 import { buttonClass } from "@/components/ui/button";
@@ -31,6 +32,10 @@ export function TodayView({
     [serverHousehold.id, todayDate],
   );
   const photos = usePhotoUrls(view?.entries.map((e) => e.recipe?.photo_path) ?? []);
+  // plan ułożony przed zapisywaniem przekąsek: jednorazowo dopisuje je do planu
+  useEffect(() => {
+    if (sync.ready) void ensureStoredSnacks(serverHousehold);
+  }, [sync.ready, serverHousehold]);
 
   if (!view || (!sync.ready && view.recipeCount === 0)) {
     return (
@@ -41,11 +46,11 @@ export function TodayView({
   }
 
   const household = { ...serverHousehold, ...(view.household ?? {}) } as PlanHousehold;
-  const { entries, members, snacks, recipeCount } = view;
+  const { entries, members, items, recipeCount } = view;
   const todayLabel = new Intl.DateTimeFormat("pl-PL", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
   const progress = Math.min(100, Math.round((recipeCount / RECIPES_FOR_GOOD_PLAN) * 100));
   const hasPlan = entries.some((e) => e.date <= tomorrow);
-  const todayPortions = portionsForDay(todayDate, entries, members, snacks, household.snacks_per_day);
+  const todayPortions = portionsForDay(todayDate, entries, members, items);
   const mine = todayPortions.find((p) => p.memberId === member.id);
   const cookingToday = cookingFor(todayDate, entries);
 
@@ -101,10 +106,11 @@ export function TodayView({
               entries={entries.filter((e) => e.date === date)}
               cooking={cookingFor(date, entries)}
               today={todayDate}
-              portions={portionsForDay(date, entries, members, snacks, household.snacks_per_day)}
+              portions={portionsForDay(date, entries, members, items)}
               photos={photos}
               meId={member.id}
-              snackSlots={household.snacks_per_day}
+              items={items.filter((i) => i.date === date)}
+              members={members}
             />
           ))
         ) : (

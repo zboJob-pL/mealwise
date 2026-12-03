@@ -9,7 +9,7 @@ export async function loadRecipe(supabase: SupabaseClient, id: string) {
     supabase.from("recipes").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("recipe_ingredients")
-      .select("id, amount, unit, note, position, ingredient:ingredients(*, unit_conversions(unit, grams))")
+      .select("id, amount, unit, note, position, serve_with, ingredient:ingredients(*, unit_conversions(unit, grams))")
       .eq("recipe_id", id)
       .order("position"),
   ]);

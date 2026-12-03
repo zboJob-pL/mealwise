@@ -77,3 +77,12 @@ describe("odmiana jednostek", () => {
     expect(unitFor(3, "g")).toBe("g");
   });
 });
+
+describe("ułamek przepisu", () => {
+  it("porcja tylko dla jednej osoby z przepisu na 4", () => {
+    const ing = { id: "m", name: "Mąka", department: "suche", default_unit: "g", conversions: {} };
+    // 1 porcja z 4, dla 1 z 2 osób: servings = 4 × 2 / 1
+    const [line] = buildShoppingList([{ servings: 8, ingredients: [{ amount: 400, unit: "g", ingredient: ing }] }], 2);
+    expect(line.quantity).toBe("100 g");
+  });
+});

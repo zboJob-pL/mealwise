@@ -18,7 +18,7 @@ import { MacroSummary } from "./macro-summary";
 
 const TAG_SUGGESTIONS = ["wysokobiałkowe", "wege", "ostre", "zupa", "sałatka", "makaron", "ryż", "kasza", "ryba", "kurczak"];
 
-type Row = { key: string; ingredient: Ingredient; amount: string; unit: string; note: string };
+type Row = { key: string; ingredient: Ingredient; amount: string; unit: string; note: string; side: boolean };
 
 function conversionsOf(ing: Ingredient) {
   return Object.fromEntries((ing.unit_conversions ?? []).map((c) => [c.unit, Number(c.grams)]));
@@ -56,6 +56,7 @@ export function RecipeForm({
       amount: String(ri.amount).replace(".", ","),
       unit: ri.unit,
       note: ri.note ?? "",
+      side: Boolean(ri.serve_with),
     })),
   );
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +71,7 @@ export function RecipeForm({
         rows.map((r) => ({
           amount: parseDecimal(r.amount),
           unit: r.unit,
+          side: r.side,
           ingredient: {
             name: r.ingredient.name,
             kcal: Number(r.ingredient.kcal),
@@ -87,7 +89,7 @@ export function RecipeForm({
   function addIngredient(ing: Ingredient) {
     setRows((rs) => [
       ...rs,
-      { key: crypto.randomUUID(), ingredient: ing, amount: "", unit: ing.default_unit || "g", note: "" },
+      { key: crypto.randomUUID(), ingredient: ing, amount: "", unit: ing.default_unit || "g", note: "", side: false },
     ]);
     // fokus na ilości nowo dodanego składnika
     requestAnimationFrame(() => {
@@ -155,6 +157,7 @@ export function RecipeForm({
         amount: parseDecimal(r.amount),
         unit: r.unit,
         note: r.note,
+        serve_with: r.side,
       })),
     };
     start(async () => {
@@ -344,6 +347,15 @@ export function RecipeForm({
                           aria-label="Uwaga"
                         />
                       </div>
+                      <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+                        <input
+                          type="checkbox"
+                          checked={r.side}
+                          onChange={(e) => updateRow(r.key, { side: e.target.checked })}
+                          className="size-4 accent-[var(--accent)]"
+                        />
+                        Dodatek do wyboru (np. twaróg albo dżem do naleśników). Pierwszy jest domyślny, w planie można zmienić.
+                      </label>
                       {unconvertible ? (
                         <p className="mt-1.5 text-xs text-warn">
                           Brak przelicznika „{r.unit}” na gramy, ten składnik nie liczy się do kalorii.
