@@ -19,8 +19,8 @@ Całość zajmuje około 20 minut. Żadnych kluczy nie wklejaj do czatu ani do r
 ## 2. Supabase: logowanie
 
 1. **Authentication → URL Configuration**
-   - *Site URL*: adres aplikacji z Vercela, np. `https://mealwise.vercel.app` (na razie możesz wpisać go po kroku 4),
-   - *Redirect URLs*: dodaj `https://mealwise.vercel.app/auth/callback` oraz `http://localhost:3000/auth/callback`.
+   - *Site URL*: adres aplikacji z Vercela, np. `https://twoja-nazwa.vercel.app`, dokładnie ten z Vercel → Domains (na razie możesz wpisać go po kroku 4),
+   - *Redirect URLs*: dodaj `https://twoja-nazwa.vercel.app/auth/callback` oraz `http://localhost:3000/auth/callback`.
 2. **Logowanie przez Google** (zalecane jako główny sposób logowania):
    - [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → utwórz projekt → **OAuth consent screen** (typ *External*, nazwa *Mealwise*) → **Credentials → Create credentials → OAuth client ID → Web application**.
    - *Authorized redirect URI*: adres z Supabase → **Authentication → Sign In / Providers → Google** (wygląda jak `https://<ID>.supabase.co/auth/v1/callback`).
@@ -42,7 +42,6 @@ Supabase → **Project Settings → API Keys** (oraz **Data API** dla adresu). P
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ID>.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | klucz *Publishable* (`sb_publishable_…`) |
-| `NEXT_PUBLIC_SITE_URL` | adres aplikacji, np. `https://mealwise.vercel.app` |
 
 Klucza *Secret* / *service_role* aplikacja nie potrzebuje. Nie wpisuj go nigdzie.
 
