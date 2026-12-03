@@ -18,12 +18,12 @@ export function PageHeader({
       <div className="flex min-h-14 items-end justify-between gap-3 pb-2 pt-3 md:pt-8">
         <div className="min-w-0">
           {back ? (
-            <Link href={back.href} className="-ml-1.5 mb-1 inline-flex items-center text-sm font-medium text-accent">
+            <Link href={back.href} className="-ml-1.5 mb-1 inline-flex min-h-11 items-center text-sm font-semibold text-accent">
               <ChevronLeft className="size-5" />
               {back.label}
             </Link>
           ) : null}
-          <h1 className="truncate text-[28px] font-bold leading-tight tracking-tight">{title}</h1>
+          <h1 className="truncate text-[28px] font-extrabold leading-tight tracking-tight">{title}</h1>
           {subtitle ? <p className="mt-0.5 text-sm text-muted">{subtitle}</p> : null}
         </div>
         {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}

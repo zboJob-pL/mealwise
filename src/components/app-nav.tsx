@@ -16,29 +16,27 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/** Dolny pasek na telefonie. */
+/** Dolny pasek na telefonie: pływający, aktywna zakładka jako pomarańczowa pigułka. */
 export function TabBar() {
   const pathname = usePathname();
   return (
-    <nav
-      className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/85 backdrop-blur-xl md:hidden"
-      aria-label="Nawigacja"
-    >
-      <ul className="mx-auto grid max-w-lg grid-cols-4">
+    <nav className="bottom-safe fixed inset-x-3 z-30 md:hidden" aria-label="Nawigacja">
+      <ul className="mx-auto flex max-w-md items-center justify-between gap-1 rounded-full bg-surface/95 p-1.5 shadow-[0_12px_32px_-12px_rgb(31_26_22/0.35)] ring-1 ring-border backdrop-blur-xl">
         {TABS.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
           return (
-            <li key={href}>
+            <li key={href} className={cn("min-w-0", active ? "flex-[1.6]" : "flex-1")}>
               <Link
                 href={href}
                 className={cn(
-                  "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium transition",
-                  active ? "text-accent" : "text-muted",
+                  "flex h-12 items-center justify-center gap-2 rounded-full text-sm font-semibold transition-all duration-200",
+                  active ? "bg-accent text-accent-fg shadow-accent" : "text-muted active:bg-surface-2",
                 )}
                 aria-current={active ? "page" : undefined}
+                aria-label={label}
               >
-                <Icon className="size-6" strokeWidth={active ? 2.4 : 1.8} />
-                {label}
+                <Icon className="size-[22px] shrink-0" strokeWidth={active ? 2.3 : 1.9} />
+                {active ? <span className="truncate">{label}</span> : null}
               </Link>
             </li>
           );
@@ -53,11 +51,11 @@ export function SideNav({ householdName }: { householdName: string }) {
   const pathname = usePathname();
   const items = [...TABS, { href: "/ustawienia", label: "Ustawienia", icon: Settings }];
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-surface px-3 py-6 md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-surface px-4 py-6 shadow-soft md:flex">
       <div className="mb-8 flex items-center gap-2.5 px-3">
         <Logo className="size-8" />
         <div className="min-w-0">
-          <p className="font-bold leading-tight">Mealwise</p>
+          <p className="text-lg font-extrabold leading-tight tracking-tight">Mealwise</p>
           <p className="truncate text-xs text-muted">{householdName}</p>
         </div>
       </div>
@@ -69,8 +67,8 @@ export function SideNav({ householdName }: { householdName: string }) {
               <Link
                 href={href}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium transition",
-                  active ? "bg-accent-soft text-accent-strong" : "text-muted hover:bg-surface-2 hover:text-fg",
+                  "flex items-center gap-3 rounded-full px-4 py-3 text-[15px] font-semibold transition",
+                  active ? "bg-accent text-accent-fg shadow-accent" : "text-muted hover:bg-surface-2 hover:text-fg",
                 )}
               >
                 <Icon className="size-5" />
