@@ -238,5 +238,18 @@ export async function initLocal(userId: string) {
 export async function clearLocal() {
   const db = localDb();
   await Promise.all(db.tables.map((t) => t.clear()));
+  // strony i zdjęcia zapisane przez service workera też należą do poprzedniego konta
+  if (typeof caches !== "undefined") {
+    const keys = await caches.keys().catch(() => [] as string[]);
+    for (const k of keys) {
+      if (k === "mealwise-photos") await caches.delete(k);
+      else if (k.startsWith("mealwise-pages")) {
+        // strona „offline” zostaje (nie zawiera danych)
+        const cache = await caches.open(k);
+        const reqs = await cache.keys();
+        await Promise.all(reqs.filter((r) => new URL(r.url).pathname !== "/offline").map((r) => cache.delete(r)));
+      }
+    }
+  }
   setStatus({ ready: false, lastSync: null, pending: 0 });
 }
