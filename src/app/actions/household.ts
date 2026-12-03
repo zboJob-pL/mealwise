@@ -72,10 +72,10 @@ export async function updateHousehold(_: ActionState, formData: FormData): Promi
   return { ok: true };
 }
 
-export async function createInvite(_: ActionState, formData: FormData): Promise<ActionState & { token?: string }> {
+export async function createInvite(_: ActionState, formData: FormData): Promise<ActionState & { token?: string; email?: string }> {
   const { supabase, household } = await requireHousehold();
-  const email = String(formData.get("email") ?? "").trim() || null;
-  if (email && !z.email().safeParse(email).success) return { error: "Nieprawidłowy adres e-mail" };
+  const email = String(formData.get("email") ?? "").trim();
+  if (!email || !z.email().safeParse(email).success) return { error: "Wpisz poprawny adres e-mail" };
 
   const { data, error } = await supabase
     .from("invites")
@@ -84,7 +84,7 @@ export async function createInvite(_: ActionState, formData: FormData): Promise<
     .single();
   if (error || !data) return { error: "Nie udało się utworzyć zaproszenia." };
   revalidatePath("/ustawienia");
-  return { ok: true, token: data.token };
+  return { ok: true, token: data.token, email };
 }
 
 export async function deleteInvite(formData: FormData) {
