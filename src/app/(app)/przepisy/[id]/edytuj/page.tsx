@@ -1,26 +1,12 @@
+import { notFound } from "next/navigation";
 import { requireHousehold } from "@/lib/session";
-import { loadRecipe } from "@/lib/recipe-queries";
-import { signedPhotoUrls } from "@/lib/recipes";
-import { PageHeader } from "@/components/page-header";
-import { RecipeForm } from "@/components/recipes/recipe-form";
+import { RecipeEditView } from "@/components/recipes/recipe-edit-view";
 
 export const metadata = { title: "Edycja przepisu" };
 
+/** Przepis jest czytany z lokalnej bazy w telefonie, więc edycja działa też bez internetu. */
 export default async function EditRecipePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const { supabase, household } = await requireHousehold();
-  const { recipe, ingredients } = await loadRecipe(supabase, id);
-  const photos = await signedPhotoUrls(supabase, [recipe.photo_path]);
-
-  return (
-    <>
-      <PageHeader title="Edycja przepisu" back={{ href: `/przepisy/${id}`, label: recipe.name }} />
-      <RecipeForm
-        householdId={household.id}
-        recipe={recipe}
-        ingredients={ingredients}
-        photoUrl={recipe.photo_path ? photos[recipe.photo_path] : null}
-      />
-    </>
-  );
+  const [{ id }, { household }] = await Promise.all([params, requireHousehold()]);
+  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  return <RecipeEditView id={id} householdId={household.id} />;
 }

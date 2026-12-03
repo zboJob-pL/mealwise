@@ -1,7 +1,9 @@
 "use client";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { Camera, GripVertical, Loader2, Microwave, Trash2, X } from "lucide-react";
-import { saveRecipe, type RecipeInput } from "@/app/actions/recipes";
+import { useRouter } from "next/navigation";
+import { saveRecipeLocal } from "@/lib/local/recipes";
+import type { RecipeInput } from "@/lib/recipe-schema";
 import { createClient } from "@/lib/supabase/client";
 import { computeRecipeNutrition } from "@/lib/nutrition";
 import { resizeImage } from "@/lib/image";
@@ -61,6 +63,9 @@ export function RecipeForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const router = useRouter();
+  // id nadawane w telefonie: przepis zapisuje się także bez internetu
+  const [recipeId] = useState(() => recipe?.id ?? crypto.randomUUID());
   const fileRef = useRef<HTMLInputElement>(null);
 
   const servingsNum = Math.max(1, Math.round(parseDecimal(servings)) || 1);
@@ -114,6 +119,11 @@ export function RecipeForm({
 
   async function onPhoto(file: File | undefined) {
     if (!file) return;
+    if (!navigator.onLine) {
+      setError("Zdjęcie dodasz, gdy będzie internet. Przepis możesz zapisać bez niego.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
     setUploading(true);
     setError(null);
     try {
@@ -137,7 +147,7 @@ export function RecipeForm({
     e.preventDefault();
     setError(null);
     const payload: RecipeInput = {
-      id: recipe?.id,
+      id: recipeId,
       name,
       servings: servingsNum,
       prep_minutes: Math.round(parseDecimal(prep)),
@@ -153,6 +163,7 @@ export function RecipeForm({
       shelf_life_days: shelfLife,
       meal_types: mealTypes as RecipeInput["meal_types"],
       ingredients: rows.map((r) => ({
+        id: r.key,
         ingredient_id: r.ingredient.id,
         amount: parseDecimal(r.amount),
         unit: r.unit,
@@ -161,8 +172,10 @@ export function RecipeForm({
       })),
     };
     start(async () => {
-      const res = await saveRecipe(payload);
-      if (res?.error) setError(res.error);
+      const res = await saveRecipeLocal(householdId, payload);
+      if (res.error) setError(res.error);
+      // bez internetu lista przepisów (zapisana w telefonie) zamiast strony, której telefon jeszcze nie ma
+      else router.push(navigator.onLine ? `/przepisy/${res.id}` : "/przepisy");
     });
   }
 
@@ -368,7 +381,7 @@ export function RecipeForm({
             ) : (
               <p className="text-sm text-muted">Wyszukaj produkt z katalogu albo dodaj własny.</p>
             )}
-            <IngredientPicker onPick={addIngredient} />
+            <IngredientPicker householdId={householdId} onPick={addIngredient} />
           </Card>
 
           <Card className="p-4">
