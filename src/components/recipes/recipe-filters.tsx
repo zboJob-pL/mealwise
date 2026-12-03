@@ -1,0 +1,82 @@
+"use client";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
+import { Search } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { Input } from "@/components/ui/field";
+
+const FILTERS = [
+  { id: "praca", label: "Do pracy" },
+  { id: "szybkie", label: "Do 20 min" },
+  { id: "bialko", label: "Wysokobiałkowe" },
+  { id: "sniadanie", label: "Śniadania" },
+  { id: "obiad", label: "Obiady" },
+  { id: "kolacja", label: "Kolacje" },
+  { id: "przekaska", label: "Przekąski" },
+];
+
+export function RecipeFilters({ q, active }: { q: string; active: string[] }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [term, setTerm] = useState(q);
+  const [, start] = useTransition();
+
+  function push(next: URLSearchParams) {
+    start(() => router.replace(`/przepisy${next.size ? `?${next}` : ""}`, { scroll: false }));
+  }
+
+  useEffect(() => {
+    if (term === q) return;
+    const t = setTimeout(() => {
+      const next = new URLSearchParams(params);
+      if (term.trim()) next.set("q", term.trim());
+      else next.delete("q");
+      push(next);
+    }, 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term]);
+
+  function toggle(id: string) {
+    const next = new URLSearchParams(params);
+    const current = next.getAll("f");
+    next.delete("f");
+    (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]).forEach((x) => next.append("f", x));
+    push(next);
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted" />
+        <Input
+          type="search"
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          placeholder="Szukaj przepisu"
+          className="pl-10"
+          aria-label="Szukaj przepisu"
+        />
+      </div>
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
+        {FILTERS.map((f) => {
+          const on = active.includes(f.id);
+          return (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => toggle(f.id)}
+              className={cn(
+                "shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
+                on ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-muted",
+              )}
+              aria-pressed={on}
+            >
+              {f.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

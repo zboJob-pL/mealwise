@@ -1,0 +1,30 @@
+import { redirect } from "next/navigation";
+import { requireUser } from "@/lib/session";
+import { Logo } from "@/components/logo";
+import { CreateHouseholdForm } from "./create-household-form";
+
+export const metadata = { title: "Twoje gospodarstwo" };
+
+export default async function StartPage() {
+  const { supabase, user } = await requireUser();
+
+  const { data: member } = await supabase.from("household_members").select("id").eq("user_id", user.id).maybeSingle();
+  if (member) redirect("/");
+
+  const { data: profile } = await supabase.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
+
+  return (
+    <main className="pt-safe pb-safe mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-10">
+      <Logo className="size-12" />
+      <h1 className="mt-5 text-2xl font-bold tracking-tight">Załóż gospodarstwo</h1>
+      <p className="mt-2 text-muted">
+        Gospodarstwo to wspólne miejsce na przepisy, plan posiłków i listę zakupów. Domowników zaprosisz w
+        ustawieniach.
+      </p>
+      <CreateHouseholdForm defaultName={profile?.display_name ?? ""} />
+      <p className="mt-8 text-sm text-muted">
+        Masz zaproszenie od domownika? Otwórz link z wiadomości, a dołączysz do istniejącego gospodarstwa.
+      </p>
+    </main>
+  );
+}
