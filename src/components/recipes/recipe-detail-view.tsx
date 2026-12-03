@@ -15,6 +15,7 @@ import { useSyncStatus } from "@/components/local-sync";
 import { MacroSummary } from "./macro-summary";
 import { DeleteRecipeButton } from "./delete-recipe-button";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
+import { RecipeRating } from "./recipe-rating";
 
 async function loadLocalRecipe(id: string) {
   const db = localDb();
@@ -30,7 +31,7 @@ async function loadLocalRecipe(id: string) {
 }
 
 /** Przepis z lokalnej bazy w telefonie (do gotowania także bez zasięgu). */
-export function RecipeDetailView({ id }: { id: string }) {
+export function RecipeDetailView({ id, householdId, meId }: { id: string; householdId: string; meId: string }) {
   const sync = useSyncStatus();
   const data = useLiveQuery(() => loadLocalRecipe(id), [id]);
   const photos = usePhotoUrls([data?.recipe?.photo_path]);
@@ -112,6 +113,8 @@ export function RecipeDetailView({ id }: { id: string }) {
               carbs={Number(recipe.carbs_per_serving)}
             />
           </Card>
+
+          <RecipeRating recipeId={recipe.id} householdId={householdId} meId={meId} />
         </div>
 
         <div className="space-y-4">

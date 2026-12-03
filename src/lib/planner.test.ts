@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PackageTracker, generatePlan, suggestAlternatives, type PlannerRecipe } from "./planner";
+import { PackageTracker, generatePlan, ratingFactor, suggestAlternatives, type PlannerRecipe } from "./planner";
 
 const r = (id: string, o: Partial<PlannerRecipe> = {}): PlannerRecipe => ({
   id,
@@ -126,5 +126,14 @@ describe("resztki z opakowań", () => {
       without += count(generatePlan(input));
     }
     expect(withLeftovers).toBeGreaterThan(without);
+  });
+});
+
+describe("ratingFactor", () => {
+  it("lubiane częściej, nielubiane rzadko", () => {
+    expect(ratingFactor({})).toBe(1);
+    expect(ratingFactor({ liked: 1 })).toBeCloseTo(1.3);
+    expect(ratingFactor({ liked: 5 })).toBeCloseTo(1.6);
+    expect(ratingFactor({ liked: 1, disliked: 1 })).toBeCloseTo(0.3);
   });
 });

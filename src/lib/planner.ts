@@ -26,7 +26,16 @@ export type PlannerRecipe = {
   ingredientIds: string[];
   /** gramy składników na 1 porcję (do liczenia resztek z opakowań) */
   gramsPerServing?: Record<string, number>;
+  /** oceny domowników: ile osób lubi (👍), a ile nie (👎) */
+  liked?: number;
+  disliked?: number;
 };
+
+/** Lubiane dania częściej, nielubiane rzadko (ale nie znikają, bo ktoś inny może je lubić). */
+export function ratingFactor(r: Pick<PlannerRecipe, "liked" | "disliked">) {
+  if (r.disliked && r.disliked > 0) return 0.3 / r.disliked;
+  return 1 + Math.min(0.6, 0.3 * (r.liked ?? 0));
+}
 
 export type PlanEntry = { date: string; slot: PlanSlot; recipeId: string; cookDate: string | null };
 
@@ -205,6 +214,7 @@ export function generatePlan(input: PlannerInput): PlannerResult {
       if (r.id === yesterday) score *= 0.1;
       if (usesNear(r.id, date) >= maxUsesPerWeek) score *= 0.05;
       score *= leftoverBonus(tracker.usage(r, eaters, date));
+      score *= ratingFactor(r);
       return { recipe: r, score };
     });
     const pick = weightedPick(scored, rand)!;
@@ -251,6 +261,7 @@ export function generatePlan(input: PlannerInput): PlannerResult {
             const shared = r.ingredientIds.filter((i) => sessionIngredients.has(i)).length;
             score *= 1 + Math.min(0.45, shared * 0.15);
             score *= leftoverBonus(tracker.usage(r, eaters * span, cookDate));
+            score *= ratingFactor(r);
             return { recipe: r, span, score };
           })
           .filter((x): x is { recipe: PlannerRecipe; span: number; score: number } => x !== null);
@@ -303,7 +314,7 @@ export function suggestAlternatives(params: {
     .filter((r) => fitsSlot(r, slot) && !exclude.includes(r.id) && r.shelfLifeDays >= needShelf)
     .map((r) => ({
       recipe: r,
-      score: (r.prepMinutes <= maxPrepMinutes ? 2 : 1) + (planRecipeIds.includes(r.id) ? 0 : 1),
+      score: ((r.prepMinutes <= maxPrepMinutes ? 2 : 1) + (planRecipeIds.includes(r.id) ? 0 : 1)) * ratingFactor(r),
     }))
     .sort((a, b) => b.score - a.score || a.recipe.name.localeCompare(b.recipe.name, "pl"))
     .slice(0, n)

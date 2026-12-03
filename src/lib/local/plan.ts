@@ -237,6 +237,12 @@ export async function localPlannerRecipes(householdId: string): Promise<PlannerR
     .toArray();
   const conv = new Map<string, Record<string, number>>();
   for (const c of conversions) conv.set(String(c.ingredient_id), { ...conv.get(String(c.ingredient_id)), [String(c.unit)]: Number(c.grams) });
+  const ratings = await db
+    .t("recipe_ratings")
+    .where("recipe_id")
+    .anyOf(recipes.map((r) => String(r.id)))
+    .toArray();
+  const count = (id: string, v: number) => ratings.filter((x) => x.recipe_id === id && Number(x.rating) === v).length;
   return recipes.map((r) => {
     const own = ingredients.filter((i) => i.recipe_id === r.id);
     const servings = Math.max(1, Number(r.servings ?? 1));
@@ -255,6 +261,8 @@ export async function localPlannerRecipes(householdId: string): Promise<PlannerR
       mealTypes: (r.meal_types as string[]) ?? [],
       ingredientIds: own.map((i) => String(i.ingredient_id)),
       gramsPerServing,
+      liked: count(String(r.id), 1),
+      disliked: count(String(r.id), -1),
     };
   });
 }
@@ -726,4 +734,17 @@ export async function deleteOwnFoodLocal(id: string): Promise<{ error?: string }
   if (used.length > 0) return { error: `Produkt jest w przepisach: ${used.join(", ")}. Najpierw usuń go z nich.` };
   await localDelete("ingredients", { id });
   return {};
+}
+
+/** Ocena dania przez domownika: 1 smakuje, 0 może być, -1 nie smakuje, null = bez oceny. */
+export async function rateRecipeLocal(recipeId: string, memberId: string, rating: -1 | 0 | 1 | null) {
+  const key = { recipe_id: recipeId, member_id: memberId };
+  const existing = await localDb().t("recipe_ratings").get([recipeId, memberId]);
+  if (rating === null) {
+    if (existing) await localDelete("recipe_ratings", key);
+    return;
+  }
+  const value = { rating, rated_at: new Date().toISOString() };
+  if (existing) await localUpdate("recipe_ratings", key, value);
+  else await localInsert("recipe_ratings", { ...key, ...value });
 }
