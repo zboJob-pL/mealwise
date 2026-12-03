@@ -34,31 +34,35 @@ const meals: DayMeal[] = [
 const skyr = { id: "skyr", name: "Skyr naturalny", amount: "150 g", kcal: 95, protein: 17 };
 
 describe("planDay", () => {
-  it("skaluje porcje do celu kcal każdej osoby", () => {
-    const [k, a] = planDay(
-      meals,
-      [
-        { id: "k", name: "Krzysiek", targets: { kcal: 2400, protein: 90, fat: 80, carbs: 300 } },
-        { id: "a", name: "Ania", targets: { kcal: 1600, protein: 70, fat: 55, carbs: 190 } },
-      ],
-      [skyr],
-    );
-    expect(k.factor).toBe(1.5);
-    expect(k.meals[1].grams).toBe(680);
-    expect(a.factor).toBe(1);
+  const members = [
+    { id: "k", name: "Krzysiek", targets: { kcal: 2400, protein: 90, fat: 80, carbs: 300 } },
+    { id: "a", name: "Ania", targets: { kcal: 1600, protein: 70, fat: 55, carbs: 190 } },
+  ];
+  const bar = { id: "bar", name: "Kanapka z masłem orzechowym", amount: "1 szt.", kcal: 350, protein: 12 };
+
+  it("wszyscy jedzą te same porcje", () => {
+    const [k, a] = planDay(meals, members, [skyr, bar]);
+    expect(k.meals).toEqual(a.meals);
+    expect(k.meals[1].grams).toBe(450);
+    expect(k.factor).toBe(1);
+  });
+
+  it("brakujące kcal dobierają przekąski, a kto ma cel blisko planu, nie dostaje nic", () => {
+    const [k, a] = planDay(meals, members, [skyr, bar]);
     expect(a.snacks).toEqual([]);
-  });
-
-  it("dobiera przekąski, gdy brakuje białka", () => {
-    const [k] = planDay(meals, [{ id: "k", name: "K", targets: { kcal: 2400, protein: 160, fat: 80, carbs: 250 } }], [skyr]);
     expect(k.snacks.length).toBeGreaterThan(0);
-    expect(k.total.protein).toBeGreaterThan(160 - 10);
-    expect(Math.abs(k.total.kcal - 2400)).toBeLessThan(150);
+    expect(Math.abs(k.total.kcal - 2400)).toBeLessThanOrEqual(150);
   });
 
-  it("osoba bez profilu dostaje standardową porcję", () => {
+  it("brakujące białko dobierają przekąski białkowe", () => {
+    const [k] = planDay(meals, [{ id: "k", name: "K", targets: { kcal: 2000, protein: 130, fat: 80, carbs: 250 } }], [skyr, bar]);
+    expect(k.snacks[0]).toBe(skyr);
+    expect(k.total.protein).toBeGreaterThan(130 - 10);
+  });
+
+  it("osoba bez profilu dostaje tę samą porcję bez przekąsek", () => {
     const [x] = planDay(meals, [{ id: "x", name: "Zosia", targets: null }], [skyr]);
-    expect(x.factor).toBe(1);
     expect(x.meals[0].grams).toBe(300);
+    expect(x.snacks).toEqual([]);
   });
 });

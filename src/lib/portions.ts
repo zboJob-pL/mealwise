@@ -1,6 +1,6 @@
 /**
- * Porcje dla każdego domownika: wszyscy jedzą to samo, ale każdy nakłada inną ilość,
- * tak żeby dzień trafiał w jego cel kcal. Brakujące białko uzupełniają przekąski.
+ * Wszyscy domownicy jedzą te same porcje. Brakujące kcal i białko do celu każdej osoby
+ * dobierają przekąski (np. skyr): najpierw białkowe, potem te, które najlepiej domykają kcal.
  */
 import type { Macros } from "./nutrition";
 
@@ -31,50 +31,59 @@ export type MemberDay = {
   targets: Macros | null;
 };
 
-const MIN_FACTOR = 0.5;
-const MAX_FACTOR = 2.5;
 const PROTEIN_TOLERANCE_G = 8;
-const MAX_SNACKS = 3;
+/** Brak do celu kcal, poniżej którego nie dokładamy przekąski. */
+const KCAL_TOLERANCE = 150;
+const MAX_SNACKS = 4;
 
 export function planDay(meals: DayMeal[], members: MemberInput[], snackOptions: SnackOption[]): MemberDay[] {
-  const mealKcal = meals.reduce((s, m) => s + m.kcal, 0);
-  const mealProtein = meals.reduce((s, m) => s + m.protein, 0);
-  // najlepsze przekąski: najwięcej białka na kcal
-  const ranked = [...snackOptions].filter((s) => s.kcal > 0).sort((a, b) => b.protein / b.kcal - a.protein / a.kcal);
+  const mealRows = meals.map((m) => ({
+    slot: m.slot,
+    recipeId: m.recipeId,
+    grams: m.servingGrams > 0 ? Math.round(m.servingGrams / 10) * 10 : null,
+    kcal: Math.round(m.kcal),
+    protein: Math.round(m.protein),
+  }));
+  const mealKcal = mealRows.reduce((s, m) => s + m.kcal, 0);
+  const mealProtein = mealRows.reduce((s, m) => s + m.protein, 0);
+  const usable = snackOptions.filter((s) => s.kcal > 0);
+  const byProtein = [...usable].sort((a, b) => b.protein / b.kcal - a.protein / a.kcal);
 
   return members.map((member) => {
     const t = member.targets;
-    let factor = 1;
     const snacks: SnackOption[] = [];
+    let kcal = mealKcal;
+    let protein = mealProtein;
 
-    if (t && mealKcal > 0) {
-      for (let i = 0; i <= MAX_SNACKS; i++) {
-        const snackKcal = snacks.reduce((s, x) => s + x.kcal, 0);
-        const snackProtein = snacks.reduce((s, x) => s + x.protein, 0);
-        factor = clamp((t.kcal - snackKcal) / mealKcal, MIN_FACTOR, MAX_FACTOR);
-        const gap = t.protein - factor * mealProtein - snackProtein;
-        if (gap <= PROTEIN_TOLERANCE_G || snacks.length >= MAX_SNACKS || ranked.length === 0) break;
-        // kolejna przekąska: inna niż już dobrane, jeśli się da
-        snacks.push(ranked.find((s) => !snacks.includes(s)) ?? ranked[0]);
+    if (t && meals.length > 0) {
+      while (snacks.length < MAX_SNACKS) {
+        const kcalGap = t.kcal - kcal;
+        const proteinGap = t.protein - protein;
+        let pick: SnackOption | undefined;
+        if (proteinGap > PROTEIN_TOLERANCE_G && kcalGap > 50) {
+          // brakuje białka: przekąska o największej zawartości białka na kcal (może się powtórzyć)
+          pick = byProtein[0];
+        } else if (kcalGap > KCAL_TOLERANCE) {
+          // brakuje kcal: przekąska, która najlepiej domknie lukę bez dużego przekroczenia
+          pick = [...usable]
+            .filter((s) => s.kcal <= kcalGap + 80)
+            .sort((a, b) => b.kcal - a.kcal || b.protein - a.protein)[0];
+        }
+        if (!pick) break;
+        snacks.push(pick);
+        kcal += pick.kcal;
+        protein += pick.protein;
       }
     }
 
-    factor = Math.round(factor * 20) / 20;
-    const mealRows = meals.map((m) => ({
-      slot: m.slot,
-      recipeId: m.recipeId,
-      grams: m.servingGrams > 0 ? Math.round((m.servingGrams * factor) / 10) * 10 : null,
-      kcal: Math.round(m.kcal * factor),
-      protein: Math.round(m.protein * factor),
-    }));
-    const total = {
-      kcal: mealRows.reduce((s, m) => s + m.kcal, 0) + snacks.reduce((s, x) => s + x.kcal, 0),
-      protein: mealRows.reduce((s, m) => s + m.protein, 0) + snacks.reduce((s, x) => s + x.protein, 0),
+    return {
+      memberId: member.id,
+      name: member.name,
+      factor: 1,
+      meals: mealRows,
+      snacks,
+      total: { kcal: Math.round(kcal), protein: Math.round(protein) },
+      targets: t,
     };
-    return { memberId: member.id, name: member.name, factor, meals: mealRows, snacks, total, targets: t };
   });
-}
-
-function clamp(n: number, lo: number, hi: number) {
-  return Math.min(hi, Math.max(lo, n));
 }
