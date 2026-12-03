@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarDays, History, Loader2, Sparkles } from "lucide-react";
+import { CalendarDays, ChefHat, History, Loader2, Sparkles } from "lucide-react";
 import { addDays, dateRange, diffDays, formatDayPL, todayPL } from "@/lib/dates";
 import { ensureStoredSnacks, loadLocalPlanView } from "@/lib/local/plan";
 import { usePhotoUrls } from "@/lib/local/photos";
@@ -159,18 +159,24 @@ export function PlanView({
                         {formatDayPL(date, { weekday: "short" }).replace(".", "")}
                       </span>
                       <span className="text-base font-extrabold tabular-nums">{Number(date.slice(8))}</span>
-                      <span
-                        aria-label={cookDays.has(date) ? "gotowanie" : undefined}
-                        className={cn(
-                          "size-1.5 rounded-full",
-                          cookDays.has(date) ? (isToday ? "bg-accent-fg" : "bg-accent") : "bg-transparent",
-                        )}
-                      />
+                      {cookDays.has(date) ? (
+                        <ChefHat
+                          aria-label="dzień gotowania"
+                          className={cn("size-3.5", isToday ? "text-accent-fg" : "text-cook")}
+                        />
+                      ) : (
+                        <span className="size-3.5" />
+                      )}
                     </a>
                   </li>
                 );
               })}
             </ol>
+            {cookDays.size > 0 ? (
+              <p className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-muted">
+                <ChefHat className="size-3.5 text-cook" /> dzień gotowania
+              </p>
+            ) : null}
           </nav>
           {days.map((date) => (
             <DayCard

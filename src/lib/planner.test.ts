@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generatePlan, suggestAlternatives, type PlannerRecipe } from "./planner";
+import { PackageTracker, generatePlan, suggestAlternatives, type PlannerRecipe } from "./planner";
 
 const r = (id: string, o: Partial<PlannerRecipe> = {}): PlannerRecipe => ({
   id,
@@ -99,5 +99,32 @@ describe("suggestAlternatives", () => {
     expect(alts).toHaveLength(3);
     expect(alts.map((x) => x.id)).not.toContain("dom2");
     expect(alts.map((x) => x.id)).not.toContain("a");
+  });
+});
+
+describe("resztki z opakowań", () => {
+  it("liczy resztę opakowania i jej świeżość", () => {
+    const t = new PackageTracker({ smietana: 400 });
+    const sos = r("sos", { gramsPerServing: { smietana: 50 } });
+    t.consume(sos, 4, "2026-12-07"); // 200 g z 400 g
+    expect(t.remaining("2026-12-08")).toEqual([{ ingredientId: "smietana", grams: 200 }]);
+    expect(t.usage(sos, 4, "2026-12-09")).toBe(0.5);
+    expect(t.usage(sos, 4, "2026-12-20")).toBe(0); // po kilku dniach już nie
+  });
+
+  it("planer woli dania, które zużyją resztkę", () => {
+    const withCream = (id: string) => r(id, { gramsPerServing: { smietana: 50 } });
+    const plain = ["p1", "p2", "p3", "p4", "p5", "p6"].map((id) => r(id, { gramsPerServing: { makaron: 100 } }));
+    const pool = [withCream("k1"), withCream("k2"), ...plain];
+    let withLeftovers = 0;
+    let without = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const input = { startDate: "2026-12-07", days: 6, cookEveryDays: 3, maxPrepMinutes: 30, recipes: pool, seed, eaters: 2 };
+      const count = (plan: ReturnType<typeof generatePlan>) =>
+        plan.entries.filter((e) => e.recipeId.startsWith("k")).length;
+      withLeftovers += count(generatePlan({ ...input, packages: { smietana: 400 } }));
+      without += count(generatePlan(input));
+    }
+    expect(withLeftovers).toBeGreaterThan(without);
   });
 });

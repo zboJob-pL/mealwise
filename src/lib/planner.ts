@@ -8,6 +8,8 @@
  * - Danie może wystąpić najwyżej `maxUsesPerWeek` razy na 7 dni planu.
  * - Kara za dania z poprzednich dwóch tygodni, premia za wspólne składniki w sesji,
  *   losowanie ważone spośród najlepszych kandydatów.
+ * - Resztki z opakowań: gdy danie zużywa tylko część opakowania (np. 200 g z 400 g śmietany), w kolejnych
+ *   dniach wolimy dania, które zużyją resztę, póki jest świeża.
  */
 import { addDays, dateRange, diffDays } from "./dates";
 
@@ -22,6 +24,8 @@ export type PlannerRecipe = {
   prepMinutes: number;
   mealTypes: string[];
   ingredientIds: string[];
+  /** gramy składników na 1 porcję (do liczenia resztek z opakowań) */
+  gramsPerServing?: Record<string, number>;
 };
 
 export type PlanEntry = { date: string; slot: PlanSlot; recipeId: string; cookDate: string | null };
@@ -39,11 +43,77 @@ export type PlannerInput = {
   slots?: PlanSlot[];
   seed: number;
   maxUsesPerWeek?: number;
+  /** opakowania w sklepie (gramy) dla składników kupowanych w całości */
+  packages?: Record<string, number>;
+  /** ile osób je każdy posiłek */
+  eaters?: number;
 };
 
 export type PlannerResult = { sessions: string[]; entries: PlanEntry[]; warnings: string[] };
 
 const TOP_K = 4;
+/** Ile dni otwarte opakowanie nadaje się do zużycia. */
+export const LEFTOVER_DAYS = 4;
+/** Resztka mniejsza niż ta część opakowania się nie liczy (np. kilka gramów). */
+const LEFTOVER_MIN_SHARE = 0.15;
+
+type Leftover = { grams: number; openedOn: string };
+
+/**
+ * Resztki z opakowań: zużycie dania (gramy na porcję × porcje) z tego, co zostało, a brakujące kupujemy
+ * w całych opakowaniach. Zwraca, ile resztek danie zużyje (w opakowaniach), żeby planer wolał takie dania.
+ */
+export class PackageTracker {
+  private left = new Map<string, Leftover>();
+  constructor(private packages: Record<string, number>) {}
+
+  private fresh(id: string, date: string) {
+    const l = this.left.get(id);
+    const age = l ? diffDays(date, l.openedOn) : -1;
+    return l && l.grams > 0 && age >= 0 && age <= LEFTOVER_DAYS ? l : null;
+  }
+
+  /** Ile opakowań resztek zużyje danie (0 = żadnych). */
+  usage(r: PlannerRecipe, portions: number, date: string) {
+    let used = 0;
+    for (const [id, g] of Object.entries(r.gramsPerServing ?? {})) {
+      const pkg = this.packages[id];
+      const l = this.fresh(id, date);
+      if (!pkg || !l || l.grams < pkg * LEFTOVER_MIN_SHARE) continue;
+      used += Math.min(l.grams, g * portions) / pkg;
+    }
+    return used;
+  }
+
+  consume(r: PlannerRecipe, portions: number, date: string) {
+    for (const [id, g] of Object.entries(r.gramsPerServing ?? {})) {
+      const pkg = this.packages[id];
+      if (!pkg || g <= 0) continue;
+      let need = g * portions;
+      const l = this.fresh(id, date);
+      if (l) {
+        const take = Math.min(l.grams, need);
+        l.grams -= take;
+        need -= take;
+      }
+      if (need <= 0) continue;
+      const bought = Math.max(1, Math.ceil(need / pkg - 0.05)) * pkg;
+      this.left.set(id, { grams: Math.max(0, bought - need), openedOn: date });
+    }
+  }
+
+  /** Resztki, które zostaną (do podpowiedzi). */
+  remaining(date: string) {
+    return [...this.left.entries()]
+      .filter(([id, l]) => this.fresh(id, date) && l.grams >= this.packages[id] * LEFTOVER_MIN_SHARE)
+      .map(([id, l]) => ({ ingredientId: id, grams: Math.round(l.grams) }));
+  }
+}
+
+/** Premia za zużycie resztek: pół opakowania resztek ≈ +25%, najwyżej +60%. */
+function leftoverBonus(packagesUsed: number) {
+  return 1 + Math.min(0.6, packagesUsed * 0.5);
+}
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -99,7 +169,10 @@ export function generatePlan(input: PlannerInput): PlannerResult {
     slots = ["sniadanie", "obiad", "kolacja"],
     seed,
     maxUsesPerWeek = 3,
+    packages = {},
+    eaters = 1,
   } = input;
+  const tracker = new PackageTracker(packages);
   const rand = mulberry32(seed);
   const dates = dateRange(startDate, days);
   const L = sessionLength(input.cookEveryDays);
@@ -113,6 +186,32 @@ export function generatePlan(input: PlannerInput): PlannerResult {
     entries.filter((e) => e.recipeId === recipeId && Math.abs(diffDays(e.date, date)) < 7).length;
 
   const quick = (r: PlannerRecipe) => r.prepMinutes <= maxPrepMinutes;
+
+  // --- śniadania: bez sesji, różne dzień po dniu (wybierane razem z sesją, żeby resztki szły po kolei)
+  const breakfastPool = recipes.filter((r) => fitsSlot(r, "sniadanie"));
+  let yesterday: string | null = null;
+  const pickBreakfast = (date: string) => {
+    if (!slots.includes("sniadanie")) return;
+    if (isLocked(date, "sniadanie")) {
+      yesterday = locked.find((e) => e.date === date && e.slot === "sniadanie")?.recipeId ?? null;
+      return;
+    }
+    if (breakfastPool.length === 0) {
+      warnings.add("Brak przepisów na śniadanie, ten posiłek zostaje pusty.");
+      return;
+    }
+    const scored = breakfastPool.map((r) => {
+      let score = historyFactor(r.id, startDate, history) * 0.5 + 0.5;
+      if (r.id === yesterday) score *= 0.1;
+      if (usesNear(r.id, date) >= maxUsesPerWeek) score *= 0.05;
+      score *= leftoverBonus(tracker.usage(r, eaters, date));
+      return { recipe: r, score };
+    });
+    const pick = weightedPick(scored, rand)!;
+    entries.push({ date, slot: "sniadanie", recipeId: pick.recipe.id, cookDate: null });
+    tracker.consume(pick.recipe, eaters, date);
+    yesterday = pick.recipe.id;
+  };
 
   // --- sesje gotowania: obiad + kolacja
   const sessionSlots = SESSION_SLOTS.filter((s) => slots.includes(s));
@@ -151,6 +250,7 @@ export function generatePlan(input: PlannerInput): PlannerResult {
             const sessionIngredients = new Set(blockDishes.flatMap((id) => byId.get(id)?.ingredientIds ?? []));
             const shared = r.ingredientIds.filter((i) => sessionIngredients.has(i)).length;
             score *= 1 + Math.min(0.45, shared * 0.15);
+            score *= leftoverBonus(tracker.usage(r, eaters * span, cookDate));
             return { recipe: r, span, score };
           })
           .filter((x): x is { recipe: PlannerRecipe; span: number; score: number } => x !== null);
@@ -168,37 +268,14 @@ export function generatePlan(input: PlannerInput): PlannerResult {
         for (let i = 0; i < pick.span; i++) {
           entries.push({ date: block[k + i], slot, recipeId: pick.recipe.id, cookDate });
         }
+        tracker.consume(pick.recipe, eaters * pick.span, cookDate);
         sessions.add(cookDate);
         blockDishes.push(pick.recipe.id);
         k += pick.span;
       }
     }
     previousBlockDishes = blockDishes;
-  }
-
-  // --- śniadania: bez sesji, różne dzień po dniu
-  if (slots.includes("sniadanie")) {
-    const pool = recipes.filter((r) => fitsSlot(r, "sniadanie"));
-    let yesterday: string | null = null;
-    for (const date of dates) {
-      if (isLocked(date, "sniadanie")) {
-        yesterday = locked.find((e) => e.date === date && e.slot === "sniadanie")?.recipeId ?? null;
-        continue;
-      }
-      if (pool.length === 0) {
-        warnings.add("Brak przepisów na śniadanie, ten posiłek zostaje pusty.");
-        break;
-      }
-      const scored = pool.map((r) => {
-        let score = historyFactor(r.id, startDate, history) * 0.5 + 0.5;
-        if (r.id === yesterday) score *= 0.1;
-        if (usesNear(r.id, date) >= maxUsesPerWeek) score *= 0.05;
-        return { recipe: r, score };
-      });
-      const pick = weightedPick(scored, rand)!;
-      entries.push({ date, slot: "sniadanie", recipeId: pick.recipe.id, cookDate: null });
-      yesterday = pick.recipe.id;
-    }
+    block.forEach(pickBreakfast);
   }
 
   entries.sort((a, b) => a.date.localeCompare(b.date) || slotOrder(a.slot) - slotOrder(b.slot));
