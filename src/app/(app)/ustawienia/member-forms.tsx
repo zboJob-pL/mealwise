@@ -50,18 +50,21 @@ export function InviteLinkButton({ token }: { token: string }) {
 export function InviteForm() {
   const [state, action, pending] = useActionState(createInvite, undefined);
   const [status, setStatus] = useState<string | null>(null);
+  const [manualUrl, setManualUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!state?.token) return;
-    shareOrCopy(state.token).then((r) =>
+    const token = state.token;
+    shareOrCopy(token).then((r) => {
       setStatus(
         r === "copied"
           ? "Link skopiowany. Wyślij go domownikowi, np. w wiadomości."
           : r === "shared"
             ? "Zaproszenie udostępnione."
-            : "Zaproszenie gotowe. Udostępnij je z listy poniżej.",
-      ),
-    );
+            : "Zaproszenie gotowe. Skopiuj link poniżej i wyślij domownikowi.",
+      );
+      setManualUrl(r === "failed" ? inviteUrl(token) : null);
+    });
   }, [state]);
 
   return (
@@ -76,6 +79,10 @@ export function InviteForm() {
         </Button>
       </div>
       {status ? <p className="text-sm text-accent">{status}</p> : null}
+      {manualUrl ? (
+        <Input readOnly value={manualUrl} onFocus={(e) => e.currentTarget.select()} className="text-sm" aria-label="Link zaproszenia" />
+      ) : null}
+      {state?.ok ? <p className="text-sm text-accent">Dodano domownika.</p> : null}
       {state?.error ? <p className="text-sm text-danger">{state.error}</p> : null}
     </form>
   );
@@ -94,6 +101,7 @@ export function AddMemberForm() {
           Dodaj
         </Button>
       </div>
+      {state?.ok ? <p className="text-sm text-accent">Dodano domownika.</p> : null}
       {state?.error ? <p className="text-sm text-danger">{state.error}</p> : null}
     </form>
   );
