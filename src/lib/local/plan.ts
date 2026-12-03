@@ -4,6 +4,7 @@
  * także bez zasięgu. Zmiany idą do Supabase w tle (sync.ts).
  */
 import { addDays, diffDays, todayPL } from "@/lib/dates";
+import { toGrams } from "@/lib/units";
 import { MAX_PLAN_DAYS, generatePlan, suggestAlternatives, type PlanEntry, type PlannerRecipe, type PlanSlot } from "@/lib/planner";
 import {
   chosenSide,
@@ -219,15 +220,51 @@ export async function localPlannerRecipes(householdId: string): Promise<PlannerR
     .where("recipe_id")
     .anyOf(recipes.map((r) => String(r.id)))
     .toArray();
-  return recipes.map((r) => ({
-    id: String(r.id),
-    name: String(r.name),
-    fitsContainer: Boolean(r.fits_container),
-    shelfLifeDays: Number(r.shelf_life_days),
-    prepMinutes: Number(r.prep_minutes),
-    mealTypes: (r.meal_types as string[]) ?? [],
-    ingredientIds: ingredients.filter((i) => i.recipe_id === r.id).map((i) => String(i.ingredient_id)),
-  }));
+  const conversions = await db
+    .t("unit_conversions")
+    .where("ingredient_id")
+    .anyOf([...new Set(ingredients.map((i) => String(i.ingredient_id)))])
+    .toArray();
+  const conv = new Map<string, Record<string, number>>();
+  for (const c of conversions) conv.set(String(c.ingredient_id), { ...conv.get(String(c.ingredient_id)), [String(c.unit)]: Number(c.grams) });
+  return recipes.map((r) => {
+    const own = ingredients.filter((i) => i.recipe_id === r.id);
+    const servings = Math.max(1, Number(r.servings ?? 1));
+    const gramsPerServing: Record<string, number> = {};
+    for (const i of own) {
+      if (i.serve_with) continue;
+      const g = toGrams(Number(i.amount), String(i.unit), conv.get(String(i.ingredient_id)) ?? {});
+      if (g) gramsPerServing[String(i.ingredient_id)] = (gramsPerServing[String(i.ingredient_id)] ?? 0) + g / servings;
+    }
+    return {
+      id: String(r.id),
+      name: String(r.name),
+      fitsContainer: Boolean(r.fits_container),
+      shelfLifeDays: Number(r.shelf_life_days),
+      prepMinutes: Number(r.prep_minutes),
+      mealTypes: (r.meal_types as string[]) ?? [],
+      ingredientIds: own.map((i) => String(i.ingredient_id)),
+      gramsPerServing,
+    };
+  });
+}
+
+/** Opakowania w sklepie (gramy) dla produktów kupowanych w całości; bez „zawsze mam w domu”. */
+async function localPackages(householdId: string) {
+  const db = localDb();
+  const [ingredients, prefs] = await Promise.all([
+    db.t("ingredients").filter((i) => !i.household_id || i.household_id === householdId).toArray(),
+    db.t("household_ingredient_prefs").filter((p) => p.household_id === householdId).toArray(),
+  ]);
+  const prefById = new Map(prefs.map((p) => [String(p.ingredient_id), p]));
+  const out: Record<string, number> = {};
+  for (const i of ingredients) {
+    const pref = prefById.get(String(i.id));
+    const pantry = pref?.pantry ?? i.pantry;
+    const pkg = pref?.package_g != null ? Number(pref.package_g) : i.package_g != null ? Number(i.package_g) : 0;
+    if (!pantry && pkg > 0) out[String(i.id)] = pkg;
+  }
+  return out;
 }
 
 /**
@@ -245,10 +282,12 @@ export async function generatePlanLocal(
   const to = addDays(startDate, days - 1);
   if (to < today) return { error: "Nie można układać planu na miniony czas." };
 
-  const [recipes, history, inRange] = await Promise.all([
+  const [recipes, history, inRange, packages, eaters] = await Promise.all([
     localPlannerRecipes(household.id),
     localEntriesBetween(household.id, addDays(from, -14), addDays(from, -1)),
     localEntriesBetween(household.id, from, to),
+    localPackages(household.id),
+    localDb().t("household_members").where("household_id").equals(household.id).count(),
   ]);
   const lockedRows = inRange.filter((e) => e.locked);
   const locked: PlanEntry[] = lockedRows
@@ -265,6 +304,8 @@ export async function generatePlanLocal(
     history: history.filter((h) => h.recipe_id).map((h) => ({ recipeId: h.recipe_id!, date: h.date })),
     locked,
     seed,
+    packages,
+    eaters: Math.max(1, eaters),
   });
   const lockedKeys = new Set(locked.map((e) => `${e.date}|${e.slot}`));
 
