@@ -5,8 +5,8 @@ import { Check, ChevronDown, Home, Loader2, MoreHorizontal, Plus, ShoppingCart, 
 import { DEPARTMENTS } from "@/lib/departments";
 import { formatDayPL } from "@/lib/dates";
 import { localDb } from "@/lib/local/db";
-import { localDeleteMany, localInsert, localUpdate, syncNow } from "@/lib/local/sync";
-import { refreshShoppingListLocal, shoppingListStale, type ShoppingScope } from "@/lib/local/shopping";
+import { localInsert, localUpdate, syncNow } from "@/lib/local/sync";
+import { refreshShoppingListLocal, removeShoppingItems, shoppingListStale, type ShoppingScope } from "@/lib/local/shopping";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -122,10 +122,8 @@ export function ShoppingList({
   }
 
   function clearChecked() {
-    void localDeleteMany(
-      "shopping_items",
-      items.filter((i) => i.checked).map((i) => ({ id: i.id })),
-    );
+    if (!list) return;
+    void removeShoppingItems(list.id, items.filter((i) => i.checked));
   }
 
   const toBuy = useMemo(() => items.filter((i) => !i.pantry && !i.have), [items]);
