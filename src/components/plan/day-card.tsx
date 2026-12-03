@@ -124,23 +124,11 @@ export function DayCard({
                         <span>z {formatDayPL(entry.session.cook_date, { weekday: "short" })}</span>
                       ) : null}
                     </p>
-                    {showPortions && portions.length > 1 ? (
-                      <p className="mt-1 flex flex-wrap gap-1">
-                        {portions.map((p) => {
-                          const m = p.meals.find((x) => x.slot === slot.id);
-                          if (!m) return null;
-                          return (
-                            <span
-                              key={p.memberId}
-                              className={cn(
-                                "rounded-full px-2 py-0.5 text-[11px] font-semibold",
-                                p.memberId === meId ? "bg-accent-soft text-accent-strong" : "bg-surface-2 text-muted",
-                              )}
-                            >
-                              {p.name} {m.grams ? `${m.grams} g` : `×${p.factor.toLocaleString("pl-PL")}`}
-                            </span>
-                          );
-                        })}
+                    {mine?.grams ? (
+                      <p className="mt-1">
+                        <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-strong">
+                          Porcja {mine.grams} g{showPortions && portions.length > 1 ? " · dla każdego" : ""}
+                        </span>
                       </p>
                     ) : null}
                   </>
