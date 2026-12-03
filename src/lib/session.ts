@@ -4,12 +4,24 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Household, Member } from "@/lib/types";
 
-/** Zalogowany użytkownik albo przekierowanie do logowania. */
+export type SessionUser = { id: string; email: string | null; app_metadata: { provider?: string } };
+
+/**
+ * Zalogowany użytkownik albo przekierowanie do logowania.
+ * getClaims sprawdza podpis tokenu lokalnie (klucze asymetryczne), bez dodatkowego zapytania do Supabase
+ * przy każdym kliknięciu, w przeciwieństwie do getUser.
+ */
 export const requireUser = cache(async () => {
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) redirect("/logowanie");
-  return { supabase, user: data.user };
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) redirect("/logowanie");
+  const user: SessionUser = {
+    id: claims.sub,
+    email: typeof claims.email === "string" ? claims.email : null,
+    app_metadata: (claims.app_metadata ?? {}) as SessionUser["app_metadata"],
+  };
+  return { supabase, user };
 });
 
 /** Użytkownik + jego gospodarstwo albo przekierowanie do zakładania gospodarstwa. */
