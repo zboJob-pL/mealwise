@@ -115,7 +115,7 @@ export default async function SettingsPage() {
             <div className="min-w-0">
               <p className="truncate font-medium">{user.email}</p>
               <p className="text-xs text-muted">
-                {user.app_metadata?.provider === "google" ? "Logowanie przez Google" : "Logowanie linkiem e-mail"}
+                {loginMethod(user)}
               </p>
             </div>
             <LogoutButton />
@@ -124,4 +124,15 @@ export default async function SettingsPage() {
       </div>
     </>
   );
+}
+
+/** Jak osoba się loguje: konto mogło powstać z linku e-mail, a potem dostać Google (providers ma oba). */
+function loginMethod(user: { app_metadata?: { provider?: string; providers?: string[] }; identities?: { provider: string }[] | null }) {
+  const providers = new Set([
+    ...(user.app_metadata?.providers ?? []),
+    ...(user.app_metadata?.provider ? [user.app_metadata.provider] : []),
+    ...(user.identities ?? []).map((i) => i.provider),
+  ]);
+  if (providers.has("google")) return providers.has("email") ? "Logowanie przez Google (albo linkiem e-mail)" : "Logowanie przez Google";
+  return "Logowanie linkiem e-mail";
 }

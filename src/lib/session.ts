@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Household, Member } from "@/lib/types";
 
-export type SessionUser = { id: string; email: string | null; app_metadata: { provider?: string } };
+export type SessionUser = { id: string; email: string | null; app_metadata: { provider?: string; providers?: string[] } };
 
 /**
  * Zalogowany użytkownik albo przekierowanie do logowania.
