@@ -35,8 +35,7 @@ grant usage on schema storage to authenticated;
 grant all on storage.objects to authenticated;
 
 grant usage on schema public to anon, authenticated;
-alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+-- Jak w nowych projektach Supabase: bez automatycznych uprawnień do tabel (nadaje je migracja api_grants).
 
 create schema tests;
 create function tests.check(ok boolean, msg text) returns void language plpgsql as $$
