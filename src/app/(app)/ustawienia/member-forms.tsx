@@ -1,6 +1,6 @@
 "use client";
-import { useActionState, useEffect, useState } from "react";
-import { Check, Link2, Mail, UserPlus } from "lucide-react";
+import { useActionState, useState } from "react";
+import { Check, Copy, Link2, UserPlus } from "lucide-react";
 import { addMemberWithoutAccount, createInvite } from "@/app/actions/household";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
@@ -8,13 +8,6 @@ import { publicSiteUrl } from "@/lib/env";
 
 function inviteUrl(token: string) {
   return `${publicSiteUrl(window.location.origin)}/zaproszenie/${token}`;
-}
-
-/** Otwiera aplikację pocztową z gotowym mailem (adresat, temat, treść z linkiem). Wysyłasz jednym dotknięciem. */
-function openInviteMail(token: string, email: string | null) {
-  const subject = "Zaproszenie do Mealwise";
-  const body = `Cześć! Zapraszam Cię do naszego wspólnego planowania posiłków w Mealwise.\n\nKliknij link, zaloguj się przez Google i dołączysz do naszego domu:\n${inviteUrl(token)}\n\nLink jest ważny 7 dni.`;
-  window.location.href = `mailto:${email ? encodeURIComponent(email) : ""}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 async function copyLink(token: string) {
@@ -26,67 +19,59 @@ async function copyLink(token: string) {
   }
 }
 
-export function InviteLinkButton({ token, email }: { token: string; email: string | null }) {
+function CopyButton({ token, label }: { token: string; label?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
-    <>
-      <Button variant="ghost" size="icon" aria-label="Wyślij mailem jeszcze raz" onClick={() => openInviteMail(token, email)}>
-        <Mail className="size-4 text-muted" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Kopiuj link"
-        onClick={async () => {
-          if (await copyLink(token)) {
-            setCopied(true);
-            setTimeout(() => setCopied(false), 2000);
-          }
-        }}
-      >
-        {copied ? <Check className="size-4 text-accent" /> : <Link2 className="size-4 text-muted" />}
-      </Button>
-    </>
+    <Button
+      type="button"
+      variant={label ? "secondary" : "ghost"}
+      size={label ? undefined : "icon"}
+      aria-label="Kopiuj link"
+      onClick={async () => {
+        if (await copyLink(token)) {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 2000);
+        }
+      }}
+    >
+      {copied ? <Check className="size-4 text-accent" /> : <Copy className={label ? "size-4" : "size-4 text-muted"} />}
+      {label ? (copied ? "Skopiowano" : "Kopiuj") : null}
+    </Button>
   );
+}
+
+export function InviteLinkButton({ token }: { token: string }) {
+  return <CopyButton token={token} />;
 }
 
 export function InviteForm() {
   const [state, action, pending] = useActionState(createInvite, undefined);
-  const [copied, setCopied] = useState(false);
-  const sent = state?.token && state.email ? { token: state.token, email: state.email } : null;
-
-  useEffect(() => {
-    if (state?.token && state.email) openInviteMail(state.token, state.email);
-  }, [state]);
 
   return (
     <form action={action} className="space-y-2">
       <p className="font-medium">Zaproś domownika</p>
       <p className="text-sm text-muted">
-        Wpisz jego e-mail. Otworzy się Twoja poczta z gotowym zaproszeniem, wystarczy nacisnąć Wyślij. Link jest ważny 7 dni.
+        Utwórz link, skopiuj go i wyślij domownikowi, np. w SMS-ie. Po kliknięciu loguje się przez Google i dołącza do domu. Link jest
+        ważny 7 dni.
       </p>
       <div className="flex gap-2">
-        <Input name="email" type="email" required placeholder="e-mail domownika" className="flex-1" autoComplete="off" />
+        <Input name="email" type="email" placeholder="e-mail (opcjonalnie, dla Ciebie)" className="flex-1" autoComplete="off" />
         <Button type="submit" disabled={pending}>
-          <Mail className="size-4" />
-          Zaproś
+          <Link2 className="size-4" />
+          Utwórz link
         </Button>
       </div>
-      {sent ? (
-        <p className="text-sm text-accent">
-          Zaproszenie dla {sent.email} gotowe w poczcie.{" "}
-          <button type="button" className="font-semibold underline" onClick={() => openInviteMail(sent.token, sent.email)}>
-            Otwórz ponownie
-          </button>{" "}
-          ·{" "}
-          <button
-            type="button"
-            className="font-semibold underline"
-            onClick={async () => setCopied(await copyLink(sent.token))}
-          >
-            {copied ? "Skopiowano" : "Kopiuj link"}
-          </button>
-        </p>
+      {state?.token ? (
+        <div className="flex gap-2">
+          <Input
+            readOnly
+            value={inviteUrl(state.token)}
+            onFocus={(e) => e.currentTarget.select()}
+            className="flex-1 text-sm"
+            aria-label="Link zaproszenia"
+          />
+          <CopyButton token={state.token} label />
+        </div>
       ) : null}
       {state?.error ? <p className="text-sm text-danger">{state.error}</p> : null}
     </form>

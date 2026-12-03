@@ -88,7 +88,7 @@ export default async function SettingsPage() {
                       ważne do {new Date(inv.expires_at).toLocaleDateString("pl-PL", { day: "numeric", month: "long" })}
                     </p>
                   </div>
-                  <InviteLinkButton token={inv.token} email={inv.email} />
+                  <InviteLinkButton token={inv.token} />
                   <form action={deleteInvite}>
                     <input type="hidden" name="id" value={inv.id} />
                     <Button variant="ghost" size="icon" aria-label="Anuluj zaproszenie">
