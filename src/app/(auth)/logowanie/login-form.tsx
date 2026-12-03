@@ -103,7 +103,7 @@ export function LoginForm({ next, linkError }: { next: string; linkError?: boole
 
   return (
     <div className="space-y-4">
-      <Button variant="secondary" size="lg" className="w-full bg-surface border border-border" onClick={google} disabled={busy}>
+      <Button variant="secondary" size="lg" className="w-full" onClick={google} disabled={busy}>
         <GoogleIcon className="size-5" />
         Kontynuuj z Google
       </Button>

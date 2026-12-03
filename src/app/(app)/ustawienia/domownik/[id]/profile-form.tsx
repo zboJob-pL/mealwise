@@ -66,7 +66,7 @@ export function ProfileForm({ member, today }: { member: MemberProfileRow; today
                 <label
                   key={v}
                   className={cn(
-                    "flex h-11 cursor-pointer items-center justify-center rounded-xl border text-sm font-medium",
+                    "flex h-11 cursor-pointer items-center justify-center rounded-2xl border text-sm font-medium",
                     f.sex === v ? "border-accent bg-accent-soft text-accent-strong" : "border-border text-muted",
                   )}
                 >
@@ -97,7 +97,7 @@ export function ProfileForm({ member, today }: { member: MemberProfileRow; today
             </Select>
           </Field>
 
-          <label className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3">
+          <label className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-3.5 py-3">
             <span className="flex items-center gap-3">
               <Dumbbell className="size-5 text-accent" />
               <span>

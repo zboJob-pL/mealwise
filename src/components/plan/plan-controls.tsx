@@ -62,7 +62,7 @@ export function SwapButton({ entryId }: { entryId: string }) {
                   {data.suggestions.map((s) => (
                     <li key={s.id}>
                       <button
-                        className="flex w-full items-center justify-between rounded-xl border border-border px-4 py-3 text-left font-medium transition hover:border-accent hover:bg-accent-soft disabled:opacity-50"
+                        className="flex w-full items-center justify-between rounded-2xl border border-border px-4 py-3 text-left font-medium transition hover:border-accent hover:bg-accent-soft disabled:opacity-50"
                         onClick={() => choose(s.id)}
                         disabled={pending}
                       >
@@ -134,7 +134,7 @@ export function GeneratePlanButton({ week, label, variant = "primary" }: { week:
       </Button>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {warnings.length > 0 ? (
-        <ul className="space-y-1 rounded-xl bg-warn/10 px-3 py-2 text-sm text-warn">
+        <ul className="space-y-1 rounded-2xl bg-warn/10 px-3 py-2 text-sm text-warn">
           {warnings.map((w) => (
             <li key={w}>{w}</li>
           ))}

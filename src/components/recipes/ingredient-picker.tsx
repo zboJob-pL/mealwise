@@ -86,7 +86,7 @@ export function IngredientPicker({ onPick }: { onPick: (ingredient: Ingredient) 
         aria-label="Szukaj składnika"
       />
       {open && q.trim() ? (
-        <ul className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-80 overflow-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
+        <ul className="absolute inset-x-0 top-full z-20 mt-1.5 max-h-80 overflow-auto rounded-2xl border border-border bg-surface p-1 shadow-xl">
           {results.map((r) => (
             <li key={r.id}>
               <button

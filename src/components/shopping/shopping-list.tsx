@@ -158,13 +158,13 @@ export function ShoppingList({
     <div className="space-y-4">
       <form onSubmit={add} className="flex gap-2">
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Dopisz coś, np. papier do pieczenia" maxLength={120} />
-        <Button type="submit" variant="secondary" size="icon" className="h-11 w-11 shrink-0 rounded-xl" disabled={pending || !draft.trim()} aria-label="Dodaj">
+        <Button type="submit" size="icon" className="h-12 w-12 shrink-0" disabled={pending || !draft.trim()} aria-label="Dodaj">
           <Plus className="size-5" />
         </Button>
       </form>
 
       {offline ? (
-        <p className="flex items-center gap-2 rounded-xl bg-warn/10 px-3 py-2 text-sm text-warn">
+        <p className="flex items-center gap-2 rounded-2xl bg-warn/10 px-3 py-2 text-sm text-warn">
           <WifiOff className="size-4" /> Brak zasięgu. Odhaczenia wyślą się, gdy wróci połączenie.
         </p>
       ) : null}
@@ -175,12 +175,22 @@ export function ShoppingList({
         </EmptyState>
       ) : (
         <>
-          <div className="flex items-center justify-between px-1 text-sm text-muted">
-            <span>
-              Zostało {left} z {items.length}
-            </span>
+          <div className="rounded-3xl bg-surface p-4 shadow-soft">
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <span className="font-bold">
+                {left === 0 ? "Wszystko kupione 🎉" : `Zostało ${left} z ${items.length}`}
+              </span>
+              <span className="text-sm font-semibold text-accent-strong tabular-nums">
+                {Math.round((done / items.length) * 100)}%
+              </span>
+            </div>
+            <div className="h-2.5 overflow-hidden rounded-full bg-surface-2">
+              <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(done / items.length) * 100}%` }} />
+            </div>
+          </div>
+          <div className="flex justify-end px-1 text-sm">
             {done > 0 ? (
-              <button className="inline-flex items-center gap-1 font-medium text-muted hover:text-danger" onClick={() => start(() => clearChecked().then(() => router.refresh()))}>
+              <button className="inline-flex min-h-10 items-center gap-1 font-medium text-muted hover:text-danger" onClick={() => start(() => clearChecked().then(() => router.refresh()))}>
                 <Trash2 className="size-4" /> Usuń odhaczone
               </button>
             ) : null}
@@ -189,18 +199,22 @@ export function ShoppingList({
             const isCollapsed = collapsed[g.dep];
             const remaining = g.items.filter((i) => !i.checked).length;
             return (
-              <section key={g.dep} className="overflow-hidden rounded-2xl border border-border bg-surface">
+              <section key={g.dep} className="overflow-hidden rounded-3xl bg-surface shadow-soft">
                 <button
-                  className="flex w-full items-center justify-between px-4 py-3 text-left"
+                  className="flex min-h-14 w-full items-center justify-between px-4 py-2 text-left"
                   onClick={() => setCollapsed((c) => ({ ...c, [g.dep]: !c[g.dep] }))}
                   aria-expanded={!isCollapsed}
                 >
-                  <span className="font-semibold">
-                    <span className="mr-2">{g.emoji}</span>
+                  <span className="flex items-center gap-3 font-bold">
+                    <span className="flex size-9 items-center justify-center rounded-full bg-accent-soft text-lg">{g.emoji}</span>
                     {g.label}
                   </span>
                   <span className="flex items-center gap-2 text-sm text-muted">
-                    {remaining === 0 ? <Check className="size-4 text-accent" /> : remaining}
+                    {remaining === 0 ? (
+                      <Check className="size-4 text-success" />
+                    ) : (
+                      <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-bold text-fg">{remaining}</span>
+                    )}
                     <ChevronDown className={cn("size-4 transition", isCollapsed && "-rotate-90")} />
                   </span>
                 </button>
@@ -216,7 +230,7 @@ export function ShoppingList({
                           <span
                             className={cn(
                               "flex size-7 shrink-0 items-center justify-center rounded-full border-2 transition",
-                              item.checked ? "border-accent bg-accent text-accent-fg" : "border-border",
+                              item.checked ? "border-accent bg-accent text-accent-fg" : "border-muted/40",
                             )}
                           >
                             {item.checked ? <Check className="size-4" strokeWidth={3} /> : null}

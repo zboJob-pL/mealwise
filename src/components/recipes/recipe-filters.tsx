@@ -6,13 +6,13 @@ import { cn } from "@/lib/cn";
 import { Input } from "@/components/ui/field";
 
 const FILTERS = [
-  { id: "praca", label: "Do pracy" },
-  { id: "szybkie", label: "Do 20 min" },
-  { id: "bialko", label: "Wysokobiałkowe" },
-  { id: "sniadanie", label: "Śniadania" },
-  { id: "obiad", label: "Obiady" },
-  { id: "kolacja", label: "Kolacje" },
-  { id: "przekaska", label: "Przekąski" },
+  { id: "praca", label: "🥡 Do pracy" },
+  { id: "szybkie", label: "⚡ Do 20 min" },
+  { id: "bialko", label: "💪 Białkowe" },
+  { id: "sniadanie", label: "🍳 Śniadania" },
+  { id: "obiad", label: "🍛 Obiady" },
+  { id: "kolacja", label: "🥗 Kolacje" },
+  { id: "przekaska", label: "🥤 Przekąski" },
 ];
 
 export function RecipeFilters({ q, active }: { q: string; active: string[] }) {
@@ -58,7 +58,7 @@ export function RecipeFilters({ q, active }: { q: string; active: string[] }) {
           aria-label="Szukaj przepisu"
         />
       </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1 no-scrollbar md:mx-0 md:flex-wrap md:px-0">
         {FILTERS.map((f) => {
           const on = active.includes(f.id);
           return (
@@ -67,8 +67,8 @@ export function RecipeFilters({ q, active }: { q: string; active: string[] }) {
               type="button"
               onClick={() => toggle(f.id)}
               className={cn(
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
-                on ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-muted",
+                "min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition active:scale-95",
+                on ? "bg-accent text-accent-fg shadow-accent" : "bg-surface text-fg shadow-soft",
               )}
               aria-pressed={on}
             >
