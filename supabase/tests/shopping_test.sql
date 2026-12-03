@@ -25,6 +25,20 @@ select tests.check((select count(*) from public.shopping_items where list_id = :
 select tests.check((select checked and quantity = '3 szt.' from public.shopping_items where ingredient_id = :'onion'), 'odhaczenie zostało, ilość zaktualizowana');
 select tests.check((select count(*) from public.shopping_items where manual) = 1, 'ręczna pozycja została');
 
+-- lista z telefonu: id pozycji z telefonu i zakres (gotowanie w dniu)
+select public.sync_shopping_list(:'list', '2026-12-07', '2026-12-09', jsonb_build_array(
+  jsonb_build_object('id', 'abcdabcd-0000-4000-a000-000000000001', 'ingredient_id', :'rice', 'name', 'Ryż biały', 'quantity', '200 g', 'department', 'suche'),
+  jsonb_build_object('ingredient_id', :'onion', 'name', 'Cebula', 'quantity', '1 szt.', 'department', 'warzywa_owoce')
+), 'session', '2026-12-07') is null as ok \gset
+select tests.check((select ingredient_id = :'rice' from public.shopping_items where id = 'abcdabcd-0000-4000-a000-000000000001'), 'id pozycji z telefonu');
+select tests.check((select scope = 'session' and cook_date = '2026-12-07' from public.shopping_lists where id = :'list'), 'lista pamięta zakres');
+select public.sync_shopping_list(:'list', '2026-12-07', '2026-12-09', jsonb_build_array(
+  jsonb_build_object('id', 'abcdabcd-0000-4000-a000-000000000001', 'ingredient_id', :'rice', 'name', 'Ryż biały', 'quantity', '300 g', 'department', 'suche'),
+  jsonb_build_object('ingredient_id', :'onion', 'name', 'Cebula', 'quantity', '1 szt.', 'department', 'warzywa_owoce')
+), 'session', '2026-12-07') is null as ok \gset
+select tests.check((select count(*) from public.shopping_items where list_id = :'list') = 3, 'drugie odświeżenie bez duplikatów');
+select tests.check((select checked from public.shopping_items where ingredient_id = :'onion'), 'odhaczenie dalej zostaje');
+
 select null from set_config('request.jwt.claims', '{"sub":"77777777-7777-7777-7777-777777777777"}', false);
 select tests.check((select count(*) from public.shopping_items) = 0, 'obcy nie widzi listy');
 select tests.check((select count(*) from public.shopping_lists) = 0, 'obcy nie widzi list');
