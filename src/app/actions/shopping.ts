@@ -126,60 +126,7 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
   return { count: lines.length };
 }
 
-export async function addManualItem(name: string): Promise<{ error?: string }> {
-  const parsed = z.string().trim().min(1).max(120).safeParse(name);
-  if (!parsed.success) return { error: "Wpisz nazwę" };
-  const { supabase, listId } = await activeList();
-  // dział z katalogu, jeśli produkt o tej nazwie istnieje
-  const { data: match } = await supabase
-    .from("ingredients")
-    .select("id, department")
-    .ilike("name", parsed.data.replace(/[%_\\]/g, (c) => `\\${c}`))
-    .limit(1)
-    .maybeSingle();
-  const { error } = await supabase.from("shopping_items").insert({
-    list_id: listId,
-    name: parsed.data,
-    manual: true,
-    department: match?.department ?? "inne",
-  });
-  if (error) return { error: "Nie udało się dodać." };
-  revalidatePath("/lista");
-  return {};
-}
-
-export async function clearChecked() {
-  const { supabase, listId } = await activeList();
-  await supabase.from("shopping_items").delete().eq("list_id", listId).eq("checked", true);
-  revalidatePath("/lista");
-}
-
-export async function clearAll() {
-  const { supabase, listId } = await activeList();
-  await supabase.from("shopping_items").delete().eq("list_id", listId);
-  await supabase.from("shopping_lists").update({ from_date: null, to_date: null }).eq("id", listId);
-  revalidatePath("/lista");
-}
-
 const idSchema = z.uuid();
-
-/** „Mam w domu”: pozycja znika z listy do kupienia (można cofnąć). */
-export async function setItemHave(itemId: string, have: boolean) {
-  const { supabase, listId } = await activeList();
-  await supabase.from("shopping_items").update({ have }).eq("id", idSchema.parse(itemId)).eq("list_id", listId);
-  revalidatePath("/lista");
-}
-
-/** Przeniesienie pozycji między listą a sekcją „Sprawdź w domu” (tylko na tej liście). */
-export async function setItemPantry(itemId: string, pantry: boolean) {
-  const { supabase, listId } = await activeList();
-  await supabase
-    .from("shopping_items")
-    .update({ pantry, have: false })
-    .eq("id", idSchema.parse(itemId))
-    .eq("list_id", listId);
-  revalidatePath("/lista");
-}
 
 async function savePref(ingredientId: string, values: { pantry?: boolean; package_g?: number | null; package_label?: string | null }) {
   const { supabase, household, listId } = await activeList();

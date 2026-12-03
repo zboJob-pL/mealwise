@@ -5,6 +5,7 @@ import { requireHousehold } from "@/lib/session";
 import { SideNav, TabBar } from "@/components/app-nav";
 import { SetupNotice } from "@/components/setup-notice";
 import { BackgroundRefresh } from "@/components/background-refresh";
+import { LocalSync } from "@/components/local-sync";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   if (!isSupabaseConfigured) {
@@ -15,7 +16,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     );
   }
 
-  const { household } = await requireHousehold();
+  const { household, user } = await requireHousehold();
 
   return (
     <div className="flex min-h-dvh">
@@ -25,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <TabBar />
       <BackgroundRefresh />
+      <LocalSync userId={user.id} />
     </div>
   );
 }
