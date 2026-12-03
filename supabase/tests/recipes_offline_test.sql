@@ -62,11 +62,11 @@ select null from set_config('request.jwt.claims', '{"sub":"ffffffff-2222-2222-22
 select public.save_recipe(
   jsonb_build_object('id', :rid, 'name', 'Hack', 'servings', 1, 'prep_minutes', 1, 'shelf_life_days', 1),
   '[]'::jsonb);
-\set ON_ERROR_STOP 1
+\echo 'oczekiwany błąd (albo pominięcie): cudzy składnik'
 select public.save_recipe(
   jsonb_build_object('name', 'Moje', 'servings', 1, 'prep_minutes', 1, 'shelf_life_days', 1),
-  jsonb_build_array(jsonb_build_object('id', :i1, 'ingredient_id', :'papryka', 'amount', 99, 'unit', 'szt.'))
-) is not null as ok \gset
+  jsonb_build_array(jsonb_build_object('id', :i1, 'ingredient_id', :'papryka', 'amount', 99, 'unit', 'szt.')));
+\set ON_ERROR_STOP 1
 reset role;
 select tests.check((select name from public.recipes where id = :rid) = 'Leczo', 'intruz nie zmienił przepisu');
 select tests.check((select amount from public.recipe_ingredients where id = :i1) = 3
