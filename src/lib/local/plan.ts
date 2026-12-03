@@ -156,7 +156,7 @@ export async function localEntriesBetween(
         slot: e.slot as PlanEntryRow["slot"],
         locked: Boolean(e.locked),
         recipe_id: (e.recipe_id as string | null) ?? null,
-        session: s ? { cook_date: String(s.cook_date) } : null,
+        session: s ? { id: String(s.id), cook_date: String(s.cook_date), extra: (s.extra as Record<string, number> | undefined) ?? {} } : null,
         recipe: r
           ? {
               id: String(r.id),
@@ -747,4 +747,14 @@ export async function rateRecipeLocal(recipeId: string, memberId: string, rating
   const value = { rating, rated_at: new Date().toISOString() };
   if (existing) await localUpdate("recipe_ratings", key, value);
   else await localInsert("recipe_ratings", { ...key, ...value });
+}
+
+/** „Ugotuj więcej”: dodatkowe porcje dania w dniu gotowania (do listy zakupów, nie do kcal). */
+export async function setCookExtraLocal(sessionId: string, recipeId: string, servings: number) {
+  const session = await localDb().t("cooking_sessions").get(sessionId);
+  if (!session) return;
+  const extra = { ...((session.extra as Record<string, number> | undefined) ?? {}) };
+  if (servings > 0) extra[recipeId] = servings;
+  else delete extra[recipeId];
+  await localUpdate("cooking_sessions", { id: sessionId }, { extra });
 }

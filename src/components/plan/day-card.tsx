@@ -10,7 +10,7 @@ import type { MemberDay } from "@/lib/portions";
 import { Card } from "@/components/ui/card";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
 import { LockDayButton, SwapButton } from "./plan-controls";
-import { AddItemButton, ItemRow, ServingsButton, SideChip } from "./meal-items";
+import { AddItemButton, CookChip, ItemRow, ServingsButton, SideChip } from "./meal-items";
 
 const SLOTS = [
   { id: "sniadanie", label: "Śniadanie" },
@@ -18,7 +18,7 @@ const SLOTS = [
   { id: "kolacja", label: "Kolacja" },
 ] as const;
 
-export type CookItem = { recipeId: string; name: string; days: number };
+export type CookItem = { recipeId: string; name: string; days: number; sessionId: string; extra: number };
 
 export function DayCard({
   date,
@@ -93,13 +93,7 @@ export function DayCard({
             <ul className="mt-1.5 flex flex-wrap gap-1.5">
               {cooking.map((c) => (
                 <li key={c.recipeId}>
-                  <Link
-                    href={`/przepisy/${c.recipeId}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-semibold shadow-soft"
-                  >
-                    {c.name}
-                    <span className="text-muted">×{c.days}</span>
-                  </Link>
+                  <CookChip item={c} editable={canEditItems} />
                 </li>
               ))}
             </ul>
@@ -262,7 +256,13 @@ export function cookingFor(date: string, entries: PlanEntryRow[]): CookItem[] {
   const map = new Map<string, CookItem>();
   for (const e of entries) {
     if (e.session?.cook_date !== date || !e.recipe) continue;
-    const item = map.get(e.recipe.id) ?? { recipeId: e.recipe.id, name: e.recipe.name, days: 0 };
+    const item = map.get(e.recipe.id) ?? {
+      recipeId: e.recipe.id,
+      name: e.recipe.name,
+      days: 0,
+      sessionId: e.session.id,
+      extra: Number(e.session.extra?.[e.recipe.id] ?? 0),
+    };
     item.days++;
     map.set(e.recipe.id, item);
   }

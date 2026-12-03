@@ -22,13 +22,16 @@ import {
   createOwnFoodLocal,
   deleteMealItemLocal,
   loadFoodCatalog,
+  setCookExtraLocal,
   setEntryServingsLocal,
   setEntrySideLocal,
   setSnackAmountLocal,
   updateMealItemLocal,
   type FoodCatalog,
 } from "@/lib/local/plan";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonClass } from "@/components/ui/button";
+import type { CookItem } from "./day-card";
 import { Sheet } from "@/components/ui/sheet";
 import { Field, Input, Select } from "@/components/ui/field";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
@@ -880,6 +883,63 @@ export function ServingsButton({
           <p className="mt-3 text-xs text-muted">
             Zmiana dotyczy tego posiłku. Domyślną liczbę porcji ustawisz w profilu domownika. Liczy się do kcal, gotowania i listy zakupów.
           </p>
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
+/** Danie do ugotowania w dniu gotowania: przepis i „Ugotuj więcej” (porcje na zapas albo dla gości). */
+export function CookChip({ item, editable }: { item: CookItem; editable: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const chip = (
+    <>
+      <span className="text-left">{item.name}</span>
+      <span className="whitespace-nowrap text-muted">×{item.days}</span>
+      {item.extra > 0 ? <span className="whitespace-nowrap text-cook">+{String(item.extra).replace(".", ",")} porc.</span> : null}
+    </>
+  );
+  const cls = "inline-flex items-center gap-1 rounded-full bg-surface px-2.5 py-1 text-xs font-semibold shadow-soft";
+  if (!editable) {
+    return (
+      <Link href={`/przepisy/${item.recipeId}`} className={cls}>
+        {chip}
+      </Link>
+    );
+  }
+  const set = (n: number) => start(() => setCookExtraLocal(item.sessionId, item.recipeId, Math.max(0, Math.min(20, n))));
+  return (
+    <>
+      <button type="button" className={cls} onClick={() => setOpen(true)}>
+        {chip}
+      </button>
+      {open ? (
+        <Sheet title={item.name} onClose={() => setOpen(false)}>
+          <div className="space-y-4">
+            <p className="text-sm text-muted">
+              Gotujesz na {item.days} {item.days === 1 ? "posiłek" : "posiłki"} z planu. Możesz dorobić więcej na zapas albo dla gości.
+            </p>
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-3">
+              <span>
+                <span className="block font-semibold">Ugotuj więcej</span>
+                <span className="text-xs text-muted">{item.extra > 0 ? `+${servingsLabel(item.extra)}` : "bez dodatkowych porcji"}</span>
+              </span>
+              <span className="flex items-center gap-2">
+                <Button variant="secondary" size="icon" aria-label="Mniej" disabled={pending || item.extra <= 0} onClick={() => set(item.extra - 1)}>
+                  <Minus className="size-4" />
+                </Button>
+                <span className="w-8 text-center text-lg font-bold tabular-nums">{String(item.extra).replace(".", ",")}</span>
+                <Button variant="secondary" size="icon" aria-label="Więcej" disabled={pending || item.extra >= 20} onClick={() => set(item.extra + 1)}>
+                  <Plus className="size-4" />
+                </Button>
+              </span>
+            </div>
+            <p className="text-xs text-muted">Dodatkowe porcje trafią na listę zakupów. Nie liczą się do Waszych kcal.</p>
+            <Link href={`/przepisy/${item.recipeId}`} className={buttonClass("secondary", "md", "w-full")}>
+              Otwórz przepis
+            </Link>
+          </div>
         </Sheet>
       ) : null}
     </>
