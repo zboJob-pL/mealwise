@@ -1,6 +1,6 @@
 "use client";
-import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Input } from "@/components/ui/field";
@@ -16,13 +16,12 @@ const FILTERS = [
 ];
 
 export function RecipeFilters({ q, active }: { q: string; active: string[] }) {
-  const router = useRouter();
   const params = useSearchParams();
   const [term, setTerm] = useState(q);
-  const [, start] = useTransition();
 
+  /** Filtry działają na lokalnych danych: zmieniamy tylko adres, bez zapytania do serwera (działa offline). */
   function push(next: URLSearchParams) {
-    start(() => router.replace(`/przepisy${next.size ? `?${next}` : ""}`, { scroll: false }));
+    window.history.replaceState(null, "", `/przepisy${next.size ? `?${next}` : ""}`);
   }
 
   useEffect(() => {
