@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { ChefHat, Loader2, RefreshCw } from "lucide-react";
 import { generateShoppingList } from "@/app/actions/shopping";
+import { syncNow } from "@/lib/local/sync";
 import { Button } from "@/components/ui/button";
 
 export function GenerateListButtons({ hasItems }: { hasItems: boolean }) {
@@ -13,8 +14,13 @@ export function GenerateListButtons({ hasItems }: { hasItems: boolean }) {
     setWhich(scope);
     setMsg(null);
     start(async () => {
+      if (!navigator.onLine) {
+        setMsg("Bez zasięgu nie da się teraz ułożyć listy. Dopisywanie i odhaczanie działa.");
+        return;
+      }
       const res = await generateShoppingList(scope);
       setMsg(res.error ?? null);
+      await syncNow();
     });
   }
 

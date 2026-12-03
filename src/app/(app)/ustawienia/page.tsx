@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { LogOut, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { deleteInvite, removeMember } from "@/app/actions/household";
 import { requireHousehold } from "@/lib/session";
+import { LogoutButton } from "@/components/logout-button";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -117,12 +118,7 @@ export default async function SettingsPage() {
                 {user.app_metadata?.provider === "google" ? "Logowanie przez Google" : "Logowanie linkiem e-mail"}
               </p>
             </div>
-            <form action="/auth/wyloguj" method="post">
-              <Button variant="secondary" size="sm">
-                <LogOut className="size-4" />
-                Wyloguj
-              </Button>
-            </form>
+            <LogoutButton />
           </Card>
         </section>
       </div>

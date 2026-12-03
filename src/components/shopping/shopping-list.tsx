@@ -1,19 +1,23 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Check, ChevronDown, Home, MoreHorizontal, Plus, ShoppingCart, Trash2, Undo2, WifiOff } from "lucide-react";
-import { addManualItem, clearChecked } from "@/app/actions/shopping";
-import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/client";
+import { useMemo, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Check, ChevronDown, Home, Loader2, MoreHorizontal, Plus, ShoppingCart, Trash2, Undo2 } from "lucide-react";
 import { DEPARTMENTS } from "@/lib/departments";
+import { formatDayPL } from "@/lib/dates";
+import { localDb } from "@/lib/local/db";
+import { localDeleteMany, localInsert, localUpdate, syncNow } from "@/lib/local/sync";
 import { cn } from "@/lib/cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { EmptyState } from "@/components/empty-state";
+import { PageHeader } from "@/components/page-header";
+import { useSyncStatus } from "@/components/local-sync";
+import { GenerateListButtons } from "./generate-buttons";
 import { ItemMenu } from "./item-menu";
 
 export type Item = {
   id: string;
+  list_id: string;
   name: string;
   quantity: string | null;
   department: string;
@@ -25,128 +29,85 @@ export type Item = {
   have: boolean;
 };
 
-const QUEUE_KEY = "mealwise-shopping-queue";
-type Pending = Record<string, boolean>;
+type List = { id: string; household_id: string; from_date: string | null; to_date: string | null; created_at: string };
 
-function readQueue(): Pending {
-  try {
-    return JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-}
-function writeQueue(q: Pending) {
-  try {
-    if (Object.keys(q).length) localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
-    else localStorage.removeItem(QUEUE_KEY);
-  } catch {}
-}
-
+/**
+ * Lista zakupów z lokalnej bazy w telefonie: działa bez zasięgu (np. w sklepie), zmiany wysyłają się w tle,
+ * a odhaczenia domowników przychodzą na żywo.
+ */
 export function ShoppingList({
-  listId,
-  initialItems,
+  householdId,
+  userId,
   departmentOrder,
 }: {
-  listId: string | null;
-  initialItems: Item[];
+  householdId: string;
+  userId: string;
   departmentOrder: string[];
 }) {
-  const router = useRouter();
-  const [items, setItems] = useState<Item[]>(initialItems);
+  const sync = useSyncStatus();
+  const data = useLiveQuery(async () => {
+    const db = localDb();
+    const lists = (await db.t("shopping_lists").where("household_id").equals(householdId).toArray()) as unknown as List[];
+    const list = lists.sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
+    const items = list
+      ? ((await db.t("shopping_items").where("list_id").equals(list.id).toArray()) as unknown as Item[])
+      : [];
+    return { list, items };
+  }, [householdId]);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState("");
-  const [offline, setOffline] = useState(false);
-  const [pending, start] = useTransition();
   const [menuItem, setMenuItem] = useState<Item | null>(null);
 
-  const flush = useCallback(async () => {
-    const q = readQueue();
-    const ids = Object.keys(q);
-    if (!ids.length) return false;
-    const supabase = createClient();
-    for (const id of ids) {
-      const { error } = await supabase.from("shopping_items").update({ checked: q[id] }).eq("id", id);
-      if (!error) delete q[id];
-    }
-    writeQueue(q);
-    return true;
-  }, []);
+  const list = data?.list ?? null;
+  const items = useMemo(() => data?.items ?? [], [data]);
 
-  // Zmiany na żywo od innych domowników + wysyłka zaległych odhaczeń po odzyskaniu zasięgu
-  useEffect(() => {
-    if (!listId) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`shopping-${listId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "shopping_items", filter: `list_id=eq.${listId}` },
-        (payload: RealtimePostgresChangesPayload<Item>) => {
-          setItems((current) => {
-            if (payload.eventType === "DELETE") return current.filter((i) => i.id !== (payload.old as Item).id);
-            const row = payload.new as Item;
-            const exists = current.some((i) => i.id === row.id);
-            return exists ? current.map((i) => (i.id === row.id ? { ...i, ...row } : i)) : [...current, row];
-          });
-        },
-      )
-      .subscribe();
-
-    const onOnline = () => {
-      setOffline(false);
-      flush().then(() => router.refresh());
-    };
-    const onOffline = () => setOffline(true);
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
-    flush().then((sent) => sent && router.refresh());
-    return () => {
-      supabase.removeChannel(channel);
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
-    };
-  }, [listId, flush, router]);
-
-  async function toggle(item: Item) {
+  function toggle(item: Item) {
     const checked = !item.checked;
-    setItems((cur) => cur.map((i) => (i.id === item.id ? { ...i, checked } : i)));
-    const q = readQueue();
-    q[item.id] = checked;
-    writeQueue(q);
-    if (!navigator.onLine) {
-      setOffline(true);
-      return;
-    }
-    const { data: auth } = await createClient().auth.getUser();
-    const { error } = await createClient()
-      .from("shopping_items")
-      .update({ checked, checked_by: checked ? auth.user?.id ?? null : null })
-      .eq("id", item.id);
-    if (!error) {
-      const q2 = readQueue();
-      if (q2[item.id] === checked) delete q2[item.id];
-      writeQueue(q2);
-    } else {
-      setOffline(true);
-    }
+    void localUpdate("shopping_items", { id: item.id }, { checked, checked_by: checked ? userId : null });
   }
 
-  /** „Mam w domu” albo przeniesienie między listą a „Sprawdź w domu”: od razu na ekranie, w tle do bazy. */
-  async function patchItem(item: Item, patch: Partial<Pick<Item, "have" | "pantry">>) {
-    setItems((cur) => cur.map((i) => (i.id === item.id ? { ...i, ...patch } : i)));
-    const { error } = await createClient().from("shopping_items").update(patch).eq("id", item.id);
-    if (error) setOffline(true);
+  /** „Mam w domu” albo przeniesienie między listą a „Sprawdź w domu”. */
+  function patchItem(item: Item, patch: Partial<Pick<Item, "have" | "pantry">>) {
+    void localUpdate("shopping_items", { id: item.id }, patch);
   }
 
-  function add(e: React.FormEvent) {
+  async function add(e: React.FormEvent) {
     e.preventDefault();
-    const name = draft.trim();
+    const name = draft.trim().slice(0, 120);
     if (!name) return;
     setDraft("");
-    start(async () => {
-      await addManualItem(name);
-      router.refresh();
+    const db = localDb();
+    let listId = list?.id;
+    if (!listId) {
+      listId = crypto.randomUUID();
+      await localInsert("shopping_lists", { id: listId, household_id: householdId });
+    }
+    // dział z katalogu, jeśli produkt o tej nazwie istnieje
+    const lower = name.toLowerCase();
+    const match = await db
+      .t("ingredients")
+      .filter((i) => String(i.name).toLowerCase() === lower)
+      .first();
+    await localInsert("shopping_items", {
+      id: crypto.randomUUID(),
+      list_id: listId,
+      name,
+      manual: true,
+      checked: false,
+      pantry: false,
+      have: false,
+      quantity: null,
+      need: null,
+      ingredient_id: null,
+      department: (match?.department as string | undefined) ?? "inne",
     });
+  }
+
+  function clearChecked() {
+    void localDeleteMany(
+      "shopping_items",
+      items.filter((i) => i.checked).map((i) => ({ id: i.id })),
+    );
   }
 
   const toBuy = useMemo(() => items.filter((i) => !i.pantry && !i.have), [items]);
@@ -173,20 +134,33 @@ export function ShoppingList({
   const left = toBuy.filter((i) => !i.checked).length;
   const done = toBuy.length - left;
 
+  const range =
+    list?.from_date && list.to_date
+      ? `Na ${formatDayPL(list.from_date, { day: "numeric", month: "short" })} – ${formatDayPL(list.to_date, { day: "numeric", month: "short" })}`
+      : undefined;
+
+  if (!data || (!sync.ready && !list)) {
+    return (
+      <>
+        <PageHeader title="Lista zakupów" />
+        <div className="flex justify-center py-16 text-muted">
+          <Loader2 className="size-6 animate-spin" />
+        </div>
+      </>
+    );
+  }
+
   return (
+    <>
+    <PageHeader title="Lista zakupów" subtitle={range} />
+    <GenerateListButtons hasItems={items.length > 0} />
     <div className="space-y-4">
       <form onSubmit={add} className="flex gap-2">
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Dopisz coś, np. papier do pieczenia" maxLength={120} />
-        <Button type="submit" size="icon" className="h-12 w-12 shrink-0" disabled={pending || !draft.trim()} aria-label="Dodaj">
+        <Button type="submit" size="icon" className="h-12 w-12 shrink-0" disabled={!draft.trim()} aria-label="Dodaj">
           <Plus className="size-5" />
         </Button>
       </form>
-
-      {offline ? (
-        <p className="flex items-center gap-2 rounded-2xl bg-warn/10 px-3 py-2 text-sm text-warn">
-          <WifiOff className="size-4" /> Brak zasięgu. Odhaczenia wyślą się, gdy wróci połączenie.
-        </p>
-      ) : null}
 
       {items.length === 0 ? (
         <EmptyState icon={ShoppingCart} title="Lista jest pusta">
@@ -211,7 +185,7 @@ export function ShoppingList({
             <div className="flex justify-end px-1 text-sm">
               <button
                 className="inline-flex min-h-10 items-center gap-1 font-medium text-muted hover:text-danger"
-                onClick={() => start(() => clearChecked().then(() => router.refresh()))}
+                onClick={clearChecked}
               >
                 <Trash2 className="size-4" /> Usuń odhaczone
               </button>
@@ -359,15 +333,16 @@ export function ShoppingList({
           item={menuItem}
           onClose={() => setMenuItem(null)}
           onHave={() => {
-            void patchItem(menuItem, { have: true });
+            patchItem(menuItem, { have: true });
             setMenuItem(null);
           }}
           onDone={() => {
             setMenuItem(null);
-            router.refresh();
+            void syncNow();
           }}
         />
       ) : null}
     </div>
+    </>
   );
 }
