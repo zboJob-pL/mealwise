@@ -1,11 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
-import { deleteRecipe } from "@/app/actions/recipes";
+import { deleteRecipeLocal } from "@/lib/local/recipes";
 import { Button } from "@/components/ui/button";
 
 export function DeleteRecipeButton({ id }: { id: string }) {
   const [confirming, setConfirming] = useState(false);
+  const [pending, start] = useTransition();
+  const router = useRouter();
   if (!confirming) {
     return (
       <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(true)}>
@@ -15,14 +18,24 @@ export function DeleteRecipeButton({ id }: { id: string }) {
     );
   }
   return (
-    <form action={deleteRecipe} className="flex items-center gap-2">
-      <input type="hidden" name="id" value={id} />
+    <div className="flex items-center gap-2">
       <Button type="button" variant="ghost" size="sm" onClick={() => setConfirming(false)}>
         Anuluj
       </Button>
-      <Button type="submit" variant="danger" size="sm">
+      <Button
+        type="button"
+        variant="danger"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            await deleteRecipeLocal(id);
+            router.replace("/przepisy");
+          })
+        }
+      >
         Na pewno usuń
       </Button>
-    </form>
+    </div>
   );
 }

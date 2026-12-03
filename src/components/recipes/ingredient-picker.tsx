@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Search } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { searchIngredientsLocal } from "@/lib/local/recipes";
 import { departmentLabel } from "@/lib/departments";
 import type { Ingredient } from "@/lib/types";
 import { Input } from "@/components/ui/field";
 import { NewIngredientForm } from "./new-ingredient-form";
 
-export function IngredientPicker({ onPick }: { onPick: (ingredient: Ingredient) => void }) {
+export function IngredientPicker({ householdId, onPick }: { householdId: string; onPick: (ingredient: Ingredient) => void }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Ingredient[]>([]);
   const [open, setOpen] = useState(false);
@@ -19,20 +19,14 @@ export function IngredientPicker({ onPick }: { onPick: (ingredient: Ingredient) 
     if (!term) return;
     let cancelled = false;
     const t = setTimeout(async () => {
-      const escaped = term.replace(/[%_\\]/g, (c) => `\\${c}`);
-      const { data } = await createClient()
-        .from("ingredients")
-        .select("*, unit_conversions(unit, grams)")
-        .ilike("name", `%${escaped}%`)
-        .order("name")
-        .limit(8);
-      if (!cancelled) setResults((data as Ingredient[]) ?? []);
-    }, 150);
+      const found = await searchIngredientsLocal(householdId, term);
+      if (!cancelled) setResults(found);
+    }, 100);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, householdId]);
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -52,6 +46,7 @@ export function IngredientPicker({ onPick }: { onPick: (ingredient: Ingredient) 
   if (creating !== null) {
     return (
       <NewIngredientForm
+        householdId={householdId}
         initialName={creating}
         onCancel={() => setCreating(null)}
         onCreated={(ing) => {

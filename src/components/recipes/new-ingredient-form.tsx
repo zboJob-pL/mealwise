@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { createIngredient } from "@/app/actions/recipes";
+import { createIngredientLocal } from "@/lib/local/recipes";
 import { DEPARTMENTS } from "@/lib/departments";
 import { UNITS } from "@/lib/units";
 import { parseDecimal } from "@/lib/parse";
@@ -11,10 +11,12 @@ import { OffSearch } from "@/components/food/off-search";
 import { offDisplayName, type OffProduct } from "@/lib/off";
 
 export function NewIngredientForm({
+  householdId,
   initialName,
   onCreated,
   onCancel,
 }: {
+  householdId: string;
   initialName: string;
   onCreated: (ingredient: Ingredient) => void;
   onCancel: () => void;
@@ -51,7 +53,7 @@ export function NewIngredientForm({
   function submit() {
     setError(null);
     start(async () => {
-      const res = await createIngredient({
+      const res = await createIngredientLocal(householdId, {
         name: form.name,
         department: form.department,
         default_unit: form.default_unit as (typeof UNITS)[number],

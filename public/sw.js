@@ -64,10 +64,35 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(async () => (await caches.match(request)) || (await caches.match(OFFLINE_URL)) || Response.error()),
+        .catch(
+          async () =>
+            (await caches.match(request)) ||
+            (await sameShape(url)) ||
+            (await caches.match(OFFLINE_URL)) ||
+            Response.error(),
+        ),
     );
   }
 });
+
+// Przepis (także dodany bez internetu) czyta dane z bazy w telefonie, a id bierze z adresu,
+// więc bez sieci wystarczy zapisana strona dowolnego innego przepisu.
+const RECIPE_PAGE = /^\/przepisy\/[0-9a-f-]{36}(\/edytuj)?$/i;
+async function sameShape(url) {
+  const m = url.pathname.match(RECIPE_PAGE);
+  if (!m) return undefined;
+  const cache = await caches.open(PAGE_CACHE);
+  for (const key of await cache.keys()) {
+    const k = new URL(key.url).pathname.match(RECIPE_PAGE);
+    if (k && (k[1] || "") === (m[1] || "")) {
+      const res = await cache.match(key);
+      const shellId = new URL(key.url).pathname.split("/")[2];
+      const html = (await res.text()).replace("<head>", `<head><meta name="mw-shell" content="${shellId}">`);
+      return new Response(html, { status: 200, headers: res.headers });
+    }
+  }
+  return undefined;
+}
 
 async function cachedPhoto(request, url) {
   const key = url.origin + url.pathname;

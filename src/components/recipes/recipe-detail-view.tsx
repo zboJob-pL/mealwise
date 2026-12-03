@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { useRecipeIdFromUrl } from "@/lib/use-recipe-id";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Clock, ExternalLink, Loader2, Minus, Pencil, Plus, Refrigerator, Microwave } from "lucide-react";
 import { localDb } from "@/lib/local/db";
@@ -31,7 +32,9 @@ async function loadLocalRecipe(id: string) {
 }
 
 /** Przepis z lokalnej bazy w telefonie (do gotowania także bez zasięgu). */
-export function RecipeDetailView({ id, householdId, meId }: { id: string; householdId: string; meId: string }) {
+export function RecipeDetailView({ id: fallbackId, householdId, meId }: { id: string; householdId: string; meId: string }) {
+  // id z adresu: strona zapisana offline dla innego przepisu też pokaże właściwy
+  const id = useRecipeIdFromUrl(fallbackId);
   const sync = useSyncStatus();
   const data = useLiveQuery(() => loadLocalRecipe(id), [id]);
   const photos = usePhotoUrls([data?.recipe?.photo_path]);
