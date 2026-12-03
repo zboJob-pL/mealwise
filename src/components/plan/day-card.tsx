@@ -9,7 +9,7 @@ import type { MemberDay } from "@/lib/portions";
 import { Card } from "@/components/ui/card";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
 import { LockDayButton, SwapButton } from "./plan-controls";
-import { AddItemButton, ItemRow, SideChip } from "./meal-items";
+import { AddItemButton, ItemRow, ServingsButton, SideChip } from "./meal-items";
 
 const SLOTS = [
   { id: "sniadanie", label: "Śniadanie" },
@@ -56,8 +56,10 @@ export function DayCard({
     i.member_id ? (i.member_id === meId ? "tylko Ty" : `tylko ${members.find((m) => m.id === i.member_id)?.display_name ?? "domownik"}`) : null;
   // najpierw moje i wspólne, potem cudze
   const visible = [...items].sort((a, b) => Number(Boolean(a.member_id) && a.member_id !== meId) - Number(Boolean(b.member_id) && b.member_id !== meId));
-  const snacksAt = (i: number) =>
-    visible.filter((x) => x.slot === "przekaska" && (i === SLOTS.length - 1 ? x.position >= i : x.position === i));
+  const snacks = visible.filter((x) => x.slot === "przekaska").sort((a, b) => Math.min(a.position, 2) - Math.min(b.position, 2));
+  // nowa przekąska trafia po ostatnim posiłku, który już minął (dziś) albo po śniadaniu
+  const hour = new Date().getHours();
+  const nextSnackPlace = isToday ? (hour >= 17 ? 2 : hour >= 12 ? 1 : 0) : 0;
 
   return (
     <Card id={`dzien-${date}`} className={cn("scroll-mt-24 overflow-hidden", isToday && "ring-2 ring-accent", isPast && "opacity-60")}>
@@ -99,7 +101,7 @@ export function DayCard({
       ) : null}
 
       <ul className="space-y-1 p-2">
-        {SLOTS.map((slot, slotIndex) => {
+        {SLOTS.map((slot) => {
           const entry = entries.find((e) => e.slot === slot.id);
           const recipe = entry?.recipe;
           const mine = showPortions
@@ -147,12 +149,18 @@ export function DayCard({
                           <SideChip entryId={entry.id} side={entry.side} sides={entry.sides} editable={canEditItems} />
                         </div>
                       ) : null}
-                      {mine?.grams ? (
-                        <p className="mt-1">
-                          <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-strong">
-                            Porcja {mine.grams} g{showPortions && portions.length > 1 ? " · dla każdego" : ""}
-                          </span>
-                        </p>
+                      {showPortions ? (
+                        <div className="mt-1">
+                          <ServingsButton
+                            entryId={entry.id}
+                            meId={meId}
+                            editable={canEditItems}
+                            people={portions.flatMap((p) => {
+                              const m = p.meals.find((x) => x.slot === slot.id);
+                              return m ? [{ id: p.memberId, name: p.name, servings: m.servings, grams: m.grams, kcal: m.kcal }] : [];
+                            })}
+                          />
+                        </div>
                       ) : null}
                     </>
                   ) : (
@@ -171,15 +179,31 @@ export function DayCard({
                     <ItemRow item={x} ownerName={ownerName(x)} editable={canEditItems} />
                   </li>
                 ))}
-              {snacksAt(slotIndex).map((x) => (
-                <li key={x.id}>
-                  <ItemRow item={x} ownerName={ownerName(x)} editable={canEditItems} snack />
-                </li>
-              ))}
             </Fragment>
           );
         })}
       </ul>
+      {snacks.length > 0 || canEditItems ? (
+        <div className="mx-2 mb-2 rounded-2xl bg-surface-2/60 p-2">
+          <div className="flex items-center justify-between gap-2 pl-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-accent">Przekąski</p>
+            {canEditItems ? (
+              <AddItemButton date={date} slot="przekaska" meId={meId} position={nextSnackPlace} label="Dodaj przekąskę" />
+            ) : null}
+          </div>
+          {snacks.length > 0 ? (
+            <ul>
+              {snacks.map((x) => (
+                <li key={x.id}>
+                  <ItemRow item={x} ownerName={ownerName(x)} editable={canEditItems} snack />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-2 pb-1 text-xs text-muted">Brak przekąsek tego dnia.</p>
+          )}
+        </div>
+      ) : null}
       {portions && portions.some((p) => p.targets) ? <PortionSummary portions={portions} /> : null}
     </Card>
   );

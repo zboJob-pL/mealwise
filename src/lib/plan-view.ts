@@ -27,12 +27,14 @@ export type PlanEntryRow = {
     photo_path: string | null;
     tags: string[];
   } | null;
+  /** porcje osób zmienione przy tym daniu (reszta je swoją domyślną liczbę porcji) */
+  servings: Record<string, number>;
   /** dodatki do wyboru z przepisu i ten wybrany w tym posiłku */
   sides: SideOption[];
   side: SideOption | null;
 };
 
-export type MemberProfileRow = NutritionProfile & { id: string; display_name: string };
+export type MemberProfileRow = NutritionProfile & { id: string; display_name: string; default_servings?: number | null };
 
 /** Porcje i suma dnia każdego domownika: posiłki (z wybranym dodatkiem) + dopisane rzeczy i przekąski. */
 export function portionsForDay(
@@ -41,7 +43,7 @@ export function portionsForDay(
   members: MemberProfileRow[],
   items: MealItem[],
 ): MemberDay[] {
-  const meals = dayMeals(date, entries);
+  const meals = dayMeals(date, entries, members);
   const dayItems = items.filter((i) => i.date === date);
   if (meals.length === 0 && dayItems.length === 0) return [];
   return planDay(meals, memberInputs(members, date), [], 0, (memberId) => itemsTotal(dayItems, memberId));
@@ -59,7 +61,7 @@ export function autoSnacksForDay(
   options: SnackOption[],
   maxSnacks: number,
 ) {
-  const meals = dayMeals(date, entries);
+  const meals = dayMeals(date, entries, members);
   if (meals.length === 0 || maxSnacks <= 0) return [];
   const dayItems = items.filter((i) => i.date === date);
   return planDay(meals, memberInputs(members, date), options, maxSnacks, (memberId) => itemsTotal(dayItems, memberId)).flatMap(
@@ -67,7 +69,14 @@ export function autoSnacksForDay(
   );
 }
 
-function dayMeals(date: string, entries: PlanEntryRow[]): DayMeal[] {
+/** Ile porcji dania je osoba: ustawione przy daniu, inaczej jej domyślna liczba porcji. */
+export function servingsOf(entry: Pick<PlanEntryRow, "servings">, member: Pick<MemberProfileRow, "id" | "default_servings">) {
+  const own = entry.servings?.[member.id];
+  if (typeof own === "number" && own >= 0) return own;
+  return Number(member.default_servings ?? 1) || 1;
+}
+
+function dayMeals(date: string, entries: PlanEntryRow[], members: MemberProfileRow[] = []): DayMeal[] {
   return entries
     .filter((e) => e.date === date && e.recipe)
     .map((e) => {
@@ -81,6 +90,10 @@ function dayMeals(date: string, entries: PlanEntryRow[]): DayMeal[] {
         fat: Number(e.recipe!.fat_per_serving) + (side?.fat ?? 0),
         carbs: Number(e.recipe!.carbs_per_serving) + (side?.carbs ?? 0),
         servingGrams: Number(e.recipe!.total_grams) / Math.max(1, e.recipe!.servings),
+        servingsFor: (memberId: string) => {
+          const m = members.find((x) => x.id === memberId);
+          return m ? servingsOf(e, m) : 1;
+        },
       };
     });
 }

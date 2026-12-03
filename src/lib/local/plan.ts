@@ -148,6 +148,7 @@ export async function localEntriesBetween(
       const s = e.session_id ? sessionById.get(String(e.session_id)) : undefined;
       const options = r ? (sides.get(String(r.id)) ?? []) : [];
       return {
+        servings: (e.servings as Record<string, number> | undefined) ?? {},
         sides: options,
         side: chosenSide(options, (e.side_ingredient_id as string | null) ?? null),
         id: String(e.id),
@@ -192,7 +193,16 @@ export async function localMealItemsBetween(householdId: string, from: string, t
 }
 
 /** Wszystko, czego potrzebuje ekran planu i „Dziś”. */
-export async function loadLocalPlanView(householdId: string, from: string, to: string) {
+/**
+ * Wszystko do widoku planu, czytane w jednej transakcji: dzięki temu widok na żywo (useLiveQuery)
+ * śledzi każdą odczytaną tabelę, także po wielu zagnieżdżonych await (np. zmiana porcji przy daniu).
+ */
+export function loadLocalPlanView(householdId: string, from: string, to: string) {
+  const db = localDb();
+  return db.transaction("r", db.tables, () => readPlanView(householdId, from, to));
+}
+
+async function readPlanView(householdId: string, from: string, to: string) {
   const db = localDb();
   const catalog = await loadFoodCatalog(householdId);
   const [household, entries, members, items] = await Promise.all([
@@ -287,7 +297,12 @@ export async function generatePlanLocal(
     localEntriesBetween(household.id, addDays(from, -14), addDays(from, -1)),
     localEntriesBetween(household.id, from, to),
     localPackages(household.id),
-    localDb().t("household_members").where("household_id").equals(household.id).count(),
+    localDb()
+      .t("household_members")
+      .where("household_id")
+      .equals(household.id)
+      .toArray()
+      .then((ms) => ms.reduce((sum, m) => sum + (Number(m.default_servings ?? 1) || 1), 0)),
   ]);
   const lockedRows = inRange.filter((e) => e.locked);
   const locked: PlanEntry[] = lockedRows
@@ -305,6 +320,7 @@ export async function generatePlanLocal(
     locked,
     seed,
     packages,
+    // porcje zjadane przez wszystkich razem (ktoś może jeść 1,5 porcji)
     eaters: Math.max(1, eaters),
   });
   const lockedKeys = new Set(locked.map((e) => `${e.date}|${e.slot}`));
@@ -552,6 +568,14 @@ export async function createOwnFoodLocal(
   });
   if (perPiece) await localInsert("unit_conversions", { ingredient_id: id, unit: "szt.", grams: pieceGrams });
   return { id };
+}
+
+/** Ile porcji dania zje dana osoba w tym posiłku (0 = nie je). */
+export async function setEntryServingsLocal(entryId: string, memberId: string, servings: number) {
+  const entry = await localDb().t("meal_plan_entries").get(entryId);
+  if (!entry) return;
+  const current = (entry.servings as Record<string, number> | undefined) ?? {};
+  await localUpdate("meal_plan_entries", { id: entryId }, { servings: { ...current, [memberId]: servings } });
 }
 
 /** Dodatek do posiłku z planu (np. dżem zamiast twarogu). */

@@ -2,7 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { useLiveQuery } from "dexie-react-hooks";
-import { ArrowLeftRight, Check, ChevronLeft, Cookie, Loader2, Minus, Plus, Search, Trash2, X } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronLeft, Cookie, Loader2, Minus, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { DEPARTMENTS } from "@/lib/departments";
 import { parseDecimal } from "@/lib/parse";
@@ -23,6 +23,7 @@ import {
   createOwnFoodLocal,
   deleteMealItemLocal,
   loadFoodCatalog,
+  setEntryServingsLocal,
   setEntrySideLocal,
   setSnackAmountLocal,
   updateMealItemLocal,
@@ -41,6 +42,8 @@ export const SLOT_LABELS: Record<MealSlot, string> = {
   kolacja: "Kolacja",
   przekaska: "Przekąska",
 };
+
+const SLOT_TO: Record<MealSlot, string> = { sniadanie: "śniadania", obiad: "obiadu", kolacja: "kolacji", przekaska: "przekąsek" };
 
 export const SNACK_PLACES = ["Po śniadaniu", "Po obiedzie", "Wieczorem"] as const;
 
@@ -90,7 +93,11 @@ export function ItemRow({
         <RecipeThumb name={item.name} tags={item.tags} className="size-10 shrink-0 rounded-xl" emojiClassName="text-xl" />
       )}
       <span className="min-w-0 flex-1">
-        {snack ? <span className="block text-[11px] font-bold uppercase tracking-wider text-accent">Przekąska</span> : null}
+        {snack ? (
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-accent">
+            {SNACK_PLACES[Math.min(item.position, SNACK_PLACES.length - 1)]}
+          </span>
+        ) : null}
         <span className="block truncate text-sm font-semibold">
           {snack ? "" : "+ "}
           {item.name} <span className="font-normal text-muted">{item.label}</span>
@@ -356,19 +363,22 @@ export function AddItemButton({
   meId,
   label,
   className,
+  position,
 }: {
   date: string;
   slot: MealSlot;
   meId?: string;
   label?: string;
   className?: string;
+  /** przekąska: domyślne miejsce w dniu (0 po śniadaniu, 1 po obiedzie, 2 wieczorem) */
+  position?: number;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         onClick={() => setOpen(true)}
-        aria-label={`Dodaj do: ${SLOT_LABELS[slot]}`}
+        aria-label={slot === "przekaska" ? "Dodaj przekąskę" : `Dodaj do ${SLOT_TO[slot]}`}
         className={cn(
           "inline-flex min-h-10 items-center justify-center gap-1 rounded-full text-sm font-semibold text-accent-strong transition active:bg-accent-soft",
           label ? "px-3" : "size-10",
@@ -378,7 +388,7 @@ export function AddItemButton({
         <Plus className="size-4" />
         {label}
       </button>
-      {open ? <AddItemSheet date={date} slot={slot} meId={meId} onClose={() => setOpen(false)} /> : null}
+      {open ? <AddItemSheet date={date} slot={slot} meId={meId} defaultPosition={position} onClose={() => setOpen(false)} /> : null}
     </>
   );
 }
@@ -391,19 +401,32 @@ function normalize(s: string) {
     .replace(/ł/g, "l");
 }
 
-function AddItemSheet({ date, slot: initialSlot, meId, onClose }: { date: string; slot: MealSlot; meId?: string; onClose: () => void }) {
+function AddItemSheet({
+  date,
+  slot: initialSlot,
+  meId,
+  defaultPosition = 0,
+  onClose,
+}: {
+  date: string;
+  slot: MealSlot;
+  meId?: string;
+  defaultPosition?: number;
+  onClose: () => void;
+}) {
   const household = usePlanHousehold();
   const catalog = useCatalog(household.id);
-  const [slot, setSlot] = useState<MealSlot>(initialSlot);
-  const [position, setPosition] = useState(0);
+  // „+” przy posiłku dodaje do tego posiłku, „Dodaj przekąskę” do przekąsek dnia
+  const snack = initialSlot === "przekaska";
+  const slot = initialSlot;
+  const [position, setPosition] = useState(defaultPosition);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Picked | null>(null);
   const [creating, setCreating] = useState(false);
   const [amount, setAmount] = useState("1");
   const [unit, setUnit] = useState("g");
-  const [onlyMe, setOnlyMe] = useState(initialSlot === "przekaska");
+  const [onlyMe, setOnlyMe] = useState(snack);
   const [pending, start] = useTransition();
-  const snack = slot === "przekaska";
 
   const options = useMemo(
     () => (catalog ? snackOptions([...catalog.recipes.values()], [...catalog.ingredients.values()]) : []),
@@ -464,27 +487,20 @@ function AddItemSheet({ date, slot: initialSlot, meId, onClose }: { date: string
     });
   }
 
-  const where = (
+  const where = snack ? (
     <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-      {(["sniadanie", "obiad", "kolacja"] as const).map((s) => (
-        <Chip key={s} active={slot === s} onClick={() => setSlot(s)}>
-          {SLOT_LABELS[s]}
-        </Chip>
-      ))}
       {SNACK_PLACES.map((label, i) => (
-        <Chip
-          key={label}
-          active={snack && position === i}
-          onClick={() => {
-            setSlot("przekaska");
-            setPosition(i);
-            setOnlyMe(true);
-          }}
-        >
-          Przekąska {label.toLowerCase()}
+        <Chip key={label} active={position === i} onClick={() => setPosition(i)}>
+          {label}
         </Chip>
       ))}
     </div>
+  ) : null;
+  const title = snack ? "Dodaj przekąskę" : `Dodaj do ${SLOT_TO[slot]}`;
+  const newProduct = (
+    <Button variant="secondary" className="w-full" onClick={() => setCreating(true)}>
+      <Plus className="size-4" /> Nowy produkt, którego nie ma na liście
+    </Button>
   );
 
   if (creating) {
@@ -552,7 +568,7 @@ function AddItemSheet({ date, slot: initialSlot, meId, onClose }: { date: string
   }
 
   return (
-    <Sheet title="Dodaj do planu" onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
       <div className="space-y-3">
         {where}
         <div className="relative">
@@ -584,15 +600,18 @@ function AddItemSheet({ date, slot: initialSlot, meId, onClose }: { date: string
             ))}
             {results.length === 0 ? <li className="px-3 py-2 text-sm text-muted">Nic nie znaleziono.</li> : null}
           </ul>
-        ) : (
+        ) : snack ? (
           <>
-            <p className="pt-1 text-xs font-bold uppercase tracking-wider text-muted">Przekąski i gotowe jedzenie</p>
+            {newProduct}
+            <p className="pt-1 text-xs font-bold uppercase tracking-wider text-muted">Twoje przekąski</p>
             <SnackList options={options} onPick={pickSnack} pending={pending} />
           </>
+        ) : (
+          <p className="px-1 text-sm text-muted">
+            Np. serek do śniadania, pieczywo do kolacji. Wpisz nazwę albo dodaj nowy produkt z etykiety lub kodu kreskowego.
+          </p>
         )}
-        <Button variant="secondary" className="w-full" onClick={() => setCreating(true)}>
-          <Plus className="size-4" /> Własny produkt (np. baton, jogurt ze sklepu)
-        </Button>
+        {snack && !query.trim() ? null : newProduct}
       </div>
     </Sheet>
   );
@@ -799,6 +818,90 @@ export function SideChip({
               </li>
             ))}
           </ul>
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
+function servingsLabel(n: number) {
+  const v = String(n).replace(".", ",");
+  if (n === 0) return "nie je";
+  if (n === 1) return "1 porcja";
+  return Number.isInteger(n) && n < 5 ? `${v} porcje` : `${v} porcji`;
+}
+
+/** Porcja przy daniu: dotknięcie zmienia, ile porcji zje każda osoba (0,5 – 4, albo wcale). */
+export function ServingsButton({
+  entryId,
+  people,
+  meId,
+  editable,
+}: {
+  entryId: string;
+  /** każda osoba: imię, ile porcji, gramy i kcal jej porcji */
+  people: { id: string; name: string; servings: number; grams: number | null; kcal: number }[];
+  meId?: string;
+  editable: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pending, start] = useTransition();
+  const me = people.find((p) => p.id === meId) ?? people[0];
+  if (!me) return null;
+  const others = people.filter((p) => p !== me);
+  const same = others.every((p) => p.servings === me.servings);
+  const num = (n: number) => String(n).replace(".", ",");
+  // krótko, żeby zmieściło się na telefonie: „1 porcja · 520 g” albo „Ty 1,5 · Ola 1”
+  const label = same
+    ? `${servingsLabel(me.servings)}${me.grams ? ` · ${me.grams} g` : ""}`
+    : [me, ...others].map((p) => `${p === me && meId ? "Ty" : p.name} ${num(p.servings)}`).join(" · ");
+  const cls = "inline-flex max-w-full items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-strong";
+  if (!editable) return <span className={cls}>{label}</span>;
+  return (
+    <>
+      <button className={cn(cls, "text-left")} onClick={() => setOpen(true)}>
+        <span className="truncate">{label}</span>
+        <Pencil className="size-3 shrink-0" />
+      </button>
+      {open ? (
+        <Sheet title="Ile porcji?" onClose={() => setOpen(false)}>
+          <ul className="space-y-3">
+            {people.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 p-3">
+                <span className="min-w-0">
+                  <span className="block font-semibold">{p.id === meId ? `${p.name} (Ty)` : p.name}</span>
+                  <span className="text-xs text-muted">
+                    {servingsLabel(p.servings)}
+                    {p.servings > 0 ? ` · ${p.grams ? `${p.grams} g · ` : ""}${p.kcal} kcal` : ""}
+                  </span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    aria-label="Mniej"
+                    disabled={pending || p.servings <= 0}
+                    onClick={() => start(() => setEntryServingsLocal(entryId, p.id, p.servings <= 0.5 ? 0 : p.servings - 0.5))}
+                  >
+                    <Minus className="size-4" />
+                  </Button>
+                  <span className="w-8 text-center text-lg font-bold tabular-nums">{String(p.servings).replace(".", ",")}</span>
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    aria-label="Więcej"
+                    disabled={pending || p.servings >= 4}
+                    onClick={() => start(() => setEntryServingsLocal(entryId, p.id, p.servings + 0.5))}
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted">
+            Zmiana dotyczy tego posiłku. Domyślną liczbę porcji ustawisz w profilu domownika. Liczy się do kcal, gotowania i listy zakupów.
+          </p>
         </Sheet>
       ) : null}
     </>

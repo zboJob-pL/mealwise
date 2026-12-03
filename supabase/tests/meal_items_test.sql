@@ -19,6 +19,12 @@ select tests.check((select serve_with from public.recipe_ingredients where recip
 select tests.check((select not serve_with from public.recipe_ingredients where recipe_id = :'recipe' and ingredient_id = :'maka'), 'zwykły składnik bez flagi');
 
 select id as me from public.household_members where household_id = :'hid' \gset
+update public.household_members set default_servings = 1.5 where id = :'me';
+select tests.check((select default_servings from public.household_members where id = :'me') = 1.5, 'domyślne porcje domownika');
+\set ON_ERROR_STOP 0
+\echo 'oczekiwany błąd: 5 porcji domyślnie'
+update public.household_members set default_servings = 5 where id = :'me';
+\set ON_ERROR_STOP 1
 insert into public.meal_items (household_id, date, slot, ingredient_id, amount, unit)
   values (:'hid', '2026-12-05', 'sniadanie', :'twarog', 100, 'g');
 insert into public.meal_items (household_id, date, slot, recipe_id, member_id, amount, unit)
