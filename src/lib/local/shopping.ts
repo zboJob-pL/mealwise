@@ -8,7 +8,7 @@ import { addDays, todayPL } from "@/lib/dates";
 import { buildShoppingList, type ShoppingIngredient, type ShoppingLine, type ShoppingRecipe } from "@/lib/shopping";
 import { localDb, type Row } from "./db";
 import { stableId } from "./plan";
-import { localInsert, localRpc } from "./sync";
+import { localDeleteMany, localInsert, localRpc, localUpdate } from "./sync";
 
 export type ShoppingScope = "plan" | "session";
 
@@ -20,6 +20,8 @@ type ListRow = {
   to_date: string | null;
   scope: ShoppingScope | null;
   cook_date: string | null;
+  /** produkty usunięte z listy (kupione): nie wracają przy samoczynnym odświeżaniu */
+  removed?: string[] | null;
 };
 
 type Computed = { lines: ShoppingLine[]; from: string; to: string; cookDate: string | null };
@@ -171,6 +173,23 @@ async function compute(householdId: string, scope: ShoppingScope, cookDate?: str
   return { lines: buildShoppingList(meals, people), from, to, cookDate: sessionDate };
 }
 
+function withoutRemoved(c: Computed | { error: string }, list: ListRow): Computed | { error: string } {
+  if ("error" in c || !list.removed?.length) return c;
+  const removed = new Set(list.removed);
+  return { ...c, lines: c.lines.filter((l) => !removed.has(l.ingredient_id)) };
+}
+
+/** „Usuń odhaczone”: pozycje z planu zapamiętujemy jako kupione, żeby odświeżenie ich nie przywracało. */
+export async function removeShoppingItems(listId: string, items: { id: string; ingredient_id: string | null; manual: boolean }[]) {
+  const fromPlan = items.filter((i) => !i.manual && i.ingredient_id).map((i) => i.ingredient_id!);
+  if (fromPlan.length > 0) {
+    const list = (await localDb().t("shopping_lists").get(listId)) as unknown as ListRow | undefined;
+    const removed = [...new Set([...(list?.removed ?? []), ...fromPlan])];
+    await localUpdate("shopping_lists", { id: listId }, { removed });
+  }
+  await localDeleteMany("shopping_items", items.map((i) => ({ id: i.id })));
+}
+
 function computeRead(householdId: string, scope: ShoppingScope, cookDate?: string | null) {
   const db = localDb();
   return db.transaction("r", db.tables, () => compute(householdId, scope, cookDate));
@@ -248,6 +267,8 @@ export async function generateShoppingListLocal(householdId: string, scope: Shop
     const id = crypto.randomUUID();
     await localInsert("shopping_lists", { id, household_id: householdId });
     list = (await localDb().t("shopping_lists").get(id)) as unknown as ListRow;
+  } else if (list.removed?.length) {
+    await localUpdate("shopping_lists", { id: list.id }, { removed: [] });
   }
   await apply(list, scope, c);
   return { count: c.lines.length };
@@ -263,7 +284,7 @@ export async function shoppingListStale(householdId: string) {
     const list = await latestList(householdId);
     if (!list?.scope) return false;
     if (list.scope === "session" && (!list.cook_date || list.cook_date < todayPL())) return false;
-    const c = await compute(householdId, list.scope, list.cook_date);
+    const c = withoutRemoved(await compute(householdId, list.scope, list.cook_date), list);
     if ("error" in c) return false;
     const current = await db.t("shopping_items").where("list_id").equals(list.id).toArray();
     return differs(current, c.lines);
@@ -274,7 +295,7 @@ export async function shoppingListStale(householdId: string) {
 export async function refreshShoppingListLocal(householdId: string) {
   const list = await latestList(householdId);
   if (!list?.scope) return;
-  const c = await computeRead(householdId, list.scope, list.cook_date);
+  const c = withoutRemoved(await computeRead(householdId, list.scope, list.cook_date), list);
   if ("error" in c) return;
   await apply(list, list.scope, c);
 }
