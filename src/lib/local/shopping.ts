@@ -176,9 +176,10 @@ function computeRead(householdId: string, scope: ShoppingScope, cookDate?: strin
   return db.transaction("r", db.tables, () => compute(householdId, scope, cookDate));
 }
 
-const FIELDS = ["name", "quantity", "department", "need", "need_g", "pantry"] as const;
+// „pantry” (sekcja „Sprawdź w domu”) ustawia się tylko przy dodaniu pozycji: „Kupię” na liście zostaje
+const FIELDS = ["name", "quantity", "department", "need", "need_g"] as const;
 const norm = (f: (typeof FIELDS)[number], v: unknown) =>
-  f === "pantry" ? Boolean(v) : f === "need_g" ? (v == null ? null : Number(v)) : v == null ? null : String(v);
+  f === "need_g" ? (v == null ? null : Number(v)) : v == null ? null : String(v);
 
 /** Czy pozycje z planu na liście różnią się od tego, co wynika z planu teraz. */
 function differs(current: Row[], lines: ShoppingLine[]) {
@@ -216,7 +217,6 @@ async function apply(list: ListRow, scope: ShoppingScope, c: Computed) {
             department: l.department,
             need: l.need,
             need_g: l.need_g,
-            pantry: l.pantry,
             updated_at: now,
           });
       }
