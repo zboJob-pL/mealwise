@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildShoppingList, type ShoppingIngredient } from "./shopping";
+import { buildShoppingList, packageQuantity, type ShoppingIngredient } from "./shopping";
 
 const onion: ShoppingIngredient = { id: "o", name: "Cebula", department: "warzywa_owoce", default_unit: "szt.", conversions: { "szt.": 110 } };
 const rice: ShoppingIngredient = { id: "r", name: "Ryż biały", department: "suche", default_unit: "g", conversions: {} };
@@ -31,5 +31,49 @@ describe("buildShoppingList", () => {
   it("pokazuje kilogramy i mieszane jednostki", () => {
     const r = { servings: 1, ingredients: [{ amount: 1.2, unit: "kg", ingredient: rice }, { amount: 1, unit: "puszka", ingredient: rice }] };
     expect(buildShoppingList([r], 1)[0].quantity).toBe("1,2 kg + 1 puszka");
+  });
+});
+
+describe("opakowania i spiżarnia", () => {
+  const passata: ShoppingIngredient = { id: "pa", name: "Passata", department: "suche", default_unit: "g", conversions: {}, package_g: 700, package_label: "700 g" };
+  const milk1l: ShoppingIngredient = { ...milk, package_g: 1000, package_label: "1 l" };
+  const oil: ShoppingIngredient = { id: "ol", name: "Oliwa", department: "suche", default_unit: "łyżka", conversions: {}, pantry: true, package_g: 460, package_label: "500 ml" };
+
+  it("zaokrągla w górę do całych opakowań i pokazuje, ile trzeba", () => {
+    const r = {
+      servings: 1,
+      ingredients: [
+        { amount: 1000, unit: "g", ingredient: passata },
+        { amount: 150, unit: "ml", ingredient: milk1l },
+      ],
+    };
+    const list = Object.fromEntries(buildShoppingList([r], 1).map((l) => [l.name, l]));
+    expect(list["Passata"].quantity).toBe("2 × 700 g");
+    expect(list["Passata"].need).toBe("1 kg");
+    expect(list["Mleko"].quantity).toBe("1 × 1 l");
+    expect(list["Mleko"].need).toBe("150 ml");
+    expect(list["Mleko"].need_g).toBe(150);
+  });
+
+  it("nie dokłada opakowania przez drobną nadwyżkę", () => {
+    expect(packageQuantity(720, passata)).toBe("1 × 700 g");
+    expect(packageQuantity(760, passata)).toBe("2 × 700 g");
+  });
+
+  it("oznacza produkty zwykle trzymane w domu", () => {
+    const r = { servings: 1, ingredients: [{ amount: 2, unit: "łyżka", ingredient: oil }] };
+    const [line] = buildShoppingList([r], 1);
+    expect(line.pantry).toBe(true);
+    expect(line.quantity).toBe("1 × 500 ml");
+    expect(line.need).toBe("2 łyżki");
+  });
+});
+
+describe("odmiana jednostek", () => {
+  it("odmienia po polsku", async () => {
+    const { unitFor } = await import("./units");
+    expect([1, 2, 5, 12, 22, 1.5].map((n) => unitFor(n, "łyżka"))).toEqual(["łyżka", "łyżki", "łyżek", "łyżek", "łyżki", "łyżki"]);
+    expect(unitFor(3, "ząbek")).toBe("ząbki");
+    expect(unitFor(3, "g")).toBe("g");
   });
 });

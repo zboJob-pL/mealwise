@@ -18,7 +18,7 @@ export default async function ShoppingListPage() {
   const { data: items } = list
     ? await supabase
         .from("shopping_items")
-        .select("id, name, quantity, department, checked, manual, ingredient_id")
+        .select("id, name, quantity, department, checked, manual, ingredient_id, need, pantry, have")
         .eq("list_id", list.id)
     : { data: [] };
 
@@ -32,7 +32,7 @@ export default async function ShoppingListPage() {
       <PageHeader title="Lista zakupów" subtitle={range} />
       <GenerateListButtons hasItems={(items ?? []).length > 0} />
       <ShoppingList
-        key={(items ?? []).map((i) => `${i.id}:${i.checked}:${i.quantity}`).join("|")}
+        key={(items ?? []).map((i) => `${i.id}:${i.checked}:${i.quantity}:${i.pantry}:${i.have}`).join("|")}
         listId={list?.id ?? null}
         initialItems={(items ?? []) as Item[]}
         departmentOrder={household.department_order}

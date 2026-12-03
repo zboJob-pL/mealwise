@@ -1,4 +1,4 @@
-import { toGrams, type Conversions } from "./units";
+import { toGrams, unitFor, type Conversions } from "./units";
 
 export type ShoppingIngredient = {
   id: string;
@@ -6,6 +6,11 @@ export type ShoppingIngredient = {
   department: string;
   default_unit: string;
   conversions: Conversions;
+  /** opakowanie w sklepie, np. 1 l mleka = 1000 g */
+  package_g?: number | null;
+  package_label?: string | null;
+  /** zwykle w domu (przyprawy, oliwa): sekcja „Sprawdź w domu” */
+  pantry?: boolean;
 };
 
 export type ShoppingRecipe = {
@@ -13,7 +18,31 @@ export type ShoppingRecipe = {
   ingredients: { amount: number; unit: string; ingredient: ShoppingIngredient }[];
 };
 
-export type ShoppingLine = { ingredient_id: string; name: string; quantity: string; department: string };
+export type ShoppingLine = {
+  ingredient_id: string;
+  name: string;
+  /** co kupić, np. „2 × 700 g” albo „450 g” */
+  quantity: string;
+  department: string;
+  /** ile potrzeba do przepisów, gdy różni się od tego, co kupić (np. „1,2 kg”) */
+  need: string | null;
+  need_g: number | null;
+  pantry: boolean;
+};
+
+/** Tolerancja, żeby 705 g passaty nie oznaczało dwóch słoików po 700 g. */
+const PACKAGE_TOLERANCE = 0.05;
+
+/** Ile opakowań kupić, żeby wystarczyło (zawsze co najmniej jedno). */
+export function packagesNeeded(needG: number, packageG: number) {
+  return Math.max(1, Math.ceil(needG / packageG - PACKAGE_TOLERANCE));
+}
+
+/** Opis zakupu w opakowaniach, np. „2 × 700 g”. */
+export function packageQuantity(needG: number, ing: Pick<ShoppingIngredient, "package_g" | "package_label">) {
+  if (!ing.package_g || !ing.package_label || needG <= 0) return null;
+  return `${packagesNeeded(needG, ing.package_g)} × ${ing.package_label}`;
+}
 
 const MASS_UNITS = new Set(["g", "kg", "ml", "l"]);
 
@@ -40,21 +69,27 @@ export function buildShoppingList(meals: ShoppingRecipe[], eaters: number): Shop
     .map(({ ingredient, grams, other }) => {
       const parts: string[] = [];
       if (grams > 0) parts.push(formatGrams(grams, ingredient));
-      for (const [unit, qty] of other) parts.push(`${formatCount(qty)} ${unit}`);
+      for (const [unit, qty] of other) parts.push(`${formatCount(qty)} ${unitFor(roundCount(qty), unit)}`);
+      const exact = parts.join(" + ");
+      const pkg = other.size === 0 ? packageQuantity(grams, ingredient) : null;
       return {
         ingredient_id: ingredient.id,
         name: ingredient.name,
-        quantity: parts.join(" + "),
+        quantity: pkg ?? exact,
         department: ingredient.department,
+        need: pkg ? exact : null,
+        need_g: grams > 0 ? Math.round(grams * 100) / 100 : null,
+        pantry: Boolean(ingredient.pantry),
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name, "pl"));
 }
 
-function formatGrams(grams: number, ing: ShoppingIngredient) {
+export function formatGrams(grams: number, ing: Pick<ShoppingIngredient, "default_unit" | "conversions">) {
   const unit = ing.default_unit;
-  if (!MASS_UNITS.has(unit) && ing.conversions[unit]) {
-    return `${formatCount(grams / ing.conversions[unit])} ${unit}`;
+  if (!MASS_UNITS.has(unit)) {
+    const per = ing.conversions[unit] ?? toGrams(1, unit);
+    if (per) return `${formatCount(grams / per)} ${unitFor(roundCount(grams / per), unit)}`;
   }
   const liquid = unit === "ml" || unit === "l";
   if (grams >= 1000) {
@@ -66,7 +101,10 @@ function formatGrams(grams: number, ing: ShoppingIngredient) {
 }
 
 /** Sztuki zaokrąglone w górę do połówek (do sklepu lepiej mieć za dużo niż za mało). */
+function roundCount(n: number) {
+  return Math.ceil(n * 2 - 1e-9) / 2;
+}
+
 function formatCount(n: number) {
-  const v = Math.ceil(n * 2 - 1e-9) / 2;
-  return v.toLocaleString("pl-PL", { maximumFractionDigits: 1 });
+  return roundCount(n).toLocaleString("pl-PL", { maximumFractionDigits: 1 });
 }

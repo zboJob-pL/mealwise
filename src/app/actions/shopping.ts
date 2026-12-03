@@ -3,7 +3,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { addDays, todayPL } from "@/lib/dates";
 import { requireHousehold } from "@/lib/session";
-import { buildShoppingList, type ShoppingRecipe } from "@/lib/shopping";
+import { buildShoppingList, packageQuantity, type ShoppingRecipe } from "@/lib/shopping";
+import { toGrams } from "@/lib/units";
 
 async function activeList() {
   const ctx = await requireHousehold();
@@ -31,7 +32,16 @@ type EntryRow = {
     recipe_ingredients: {
       amount: number;
       unit: string;
-      ingredient: { id: string; name: string; department: string; default_unit: string; unit_conversions: { unit: string; grams: number }[] };
+      ingredient: {
+        id: string;
+        name: string;
+        department: string;
+        default_unit: string;
+        package_g: number | null;
+        package_label: string | null;
+        pantry: boolean;
+        unit_conversions: { unit: string; grams: number }[];
+      };
     }[];
   } | null;
 };
@@ -53,17 +63,22 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
   const rangeFrom = lastPlan && lastPlan.start_date > today ? lastPlan.start_date : today;
   const rangeTo = lastPlan?.end_date ?? addDays(today, 13);
 
-  const [{ data }, { count: eaters }] = await Promise.all([
+  const [{ data }, { count: eaters }, { data: prefRows }] = await Promise.all([
     supabase
       .from("meal_plan_entries")
       .select(
-        "date, session:cooking_sessions(cook_date), recipe:recipes(servings, recipe_ingredients(amount, unit, ingredient:ingredients(id, name, department, default_unit, unit_conversions(unit, grams)))), plan:meal_plans!inner(household_id)",
+        "date, session:cooking_sessions(cook_date), recipe:recipes(servings, recipe_ingredients(amount, unit, ingredient:ingredients(id, name, department, default_unit, package_g, package_label, pantry, unit_conversions(unit, grams)))), plan:meal_plans!inner(household_id)",
       )
       .eq("plan.household_id", household.id)
       .gte("date", scope === "plan" ? rangeFrom : today)
       .lte("date", scope === "plan" ? rangeTo : addDays(today, 13)),
     supabase.from("household_members").select("id", { count: "exact", head: true }).eq("household_id", household.id),
+    supabase
+      .from("household_ingredient_prefs")
+      .select("ingredient_id, package_g, package_label, pantry")
+      .eq("household_id", household.id),
   ]);
+  const prefs = new Map((prefRows ?? []).map((p) => [p.ingredient_id as string, p]));
   let entries = ((data ?? []) as unknown as EntryRow[]).filter((e) => e.recipe);
   if (entries.length === 0) return { error: "Brak zaplanowanych posiłków. Najpierw ułóż plan." };
 
@@ -78,17 +93,24 @@ export async function generateShoppingList(scope: "plan" | "session"): Promise<{
 
   const meals: ShoppingRecipe[] = entries.map((e) => ({
     servings: e.recipe!.servings,
-    ingredients: e.recipe!.recipe_ingredients.map((ri) => ({
-      amount: Number(ri.amount),
-      unit: ri.unit,
-      ingredient: {
-        id: ri.ingredient.id,
-        name: ri.ingredient.name,
-        department: ri.ingredient.department,
-        default_unit: ri.ingredient.default_unit,
-        conversions: Object.fromEntries(ri.ingredient.unit_conversions.map((c) => [c.unit, Number(c.grams)])),
-      },
-    })),
+    ingredients: e.recipe!.recipe_ingredients.map((ri) => {
+      const pref = prefs.get(ri.ingredient.id);
+      const hasPackagePref = pref && pref.package_g !== null;
+      return {
+        amount: Number(ri.amount),
+        unit: ri.unit,
+        ingredient: {
+          id: ri.ingredient.id,
+          name: ri.ingredient.name,
+          department: ri.ingredient.department,
+          default_unit: ri.ingredient.default_unit,
+          conversions: Object.fromEntries(ri.ingredient.unit_conversions.map((c) => [c.unit, Number(c.grams)])),
+          package_g: hasPackagePref ? Number(pref.package_g) : ri.ingredient.package_g === null ? null : Number(ri.ingredient.package_g),
+          package_label: hasPackagePref ? pref.package_label : ri.ingredient.package_label,
+          pantry: pref?.pantry ?? ri.ingredient.pantry,
+        },
+      };
+    }),
   }));
   const lines = buildShoppingList(meals, eaters ?? 1);
   const dates = entries.map((e) => e.date).sort();
@@ -137,4 +159,101 @@ export async function clearAll() {
   await supabase.from("shopping_items").delete().eq("list_id", listId);
   await supabase.from("shopping_lists").update({ from_date: null, to_date: null }).eq("id", listId);
   revalidatePath("/lista");
+}
+
+const idSchema = z.uuid();
+
+/** „Mam w domu”: pozycja znika z listy do kupienia (można cofnąć). */
+export async function setItemHave(itemId: string, have: boolean) {
+  const { supabase, listId } = await activeList();
+  await supabase.from("shopping_items").update({ have }).eq("id", idSchema.parse(itemId)).eq("list_id", listId);
+  revalidatePath("/lista");
+}
+
+/** Przeniesienie pozycji między listą a sekcją „Sprawdź w domu” (tylko na tej liście). */
+export async function setItemPantry(itemId: string, pantry: boolean) {
+  const { supabase, listId } = await activeList();
+  await supabase
+    .from("shopping_items")
+    .update({ pantry, have: false })
+    .eq("id", idSchema.parse(itemId))
+    .eq("list_id", listId);
+  revalidatePath("/lista");
+}
+
+async function savePref(ingredientId: string, values: { pantry?: boolean; package_g?: number | null; package_label?: string | null }) {
+  const { supabase, household, listId } = await activeList();
+  const id = idSchema.parse(ingredientId);
+  const { data: current } = await supabase
+    .from("household_ingredient_prefs")
+    .select("package_g, package_label, pantry")
+    .eq("household_id", household.id)
+    .eq("ingredient_id", id)
+    .maybeSingle();
+  const { error } = await supabase.from("household_ingredient_prefs").upsert({
+    household_id: household.id,
+    ingredient_id: id,
+    package_g: current?.package_g ?? null,
+    package_label: current?.package_label ?? null,
+    pantry: current?.pantry ?? null,
+    ...values,
+    updated_at: new Date().toISOString(),
+  });
+  return { supabase, listId, id, error };
+}
+
+/** „Zawsze mam w domu”: produkt trafia do sekcji „Sprawdź w domu” teraz i przy kolejnych listach. */
+export async function setIngredientPantry(ingredientId: string, pantry: boolean): Promise<{ error?: string }> {
+  const { supabase, listId, id, error } = await savePref(ingredientId, { pantry });
+  if (error) return { error: "Nie udało się zapisać." };
+  await supabase.from("shopping_items").update({ pantry, have: false }).eq("list_id", listId).eq("ingredient_id", id);
+  revalidatePath("/lista");
+  return {};
+}
+
+const packageSchema = z.object({
+  amount: z.number().positive().max(100000),
+  unit: z.enum(["g", "kg", "ml", "l", "szt."]),
+});
+
+/** Rozmiar opakowania w sklepie dla produktu (np. 1 l, 700 g, 10 szt.). Przelicza ilości na bieżącej liście. */
+export async function setIngredientPackage(
+  ingredientId: string,
+  pkg: { amount: number; unit: string } | null,
+): Promise<{ error?: string }> {
+  let package_g: number | null = null;
+  let package_label: string | null = null;
+  if (pkg) {
+    const parsed = packageSchema.safeParse(pkg);
+    if (!parsed.success) return { error: "Podaj rozmiar opakowania, np. 700 g albo 1 l." };
+    const { amount, unit } = parsed.data;
+    const { supabase } = await activeList();
+    const { data: conv } = await supabase
+      .from("unit_conversions")
+      .select("unit, grams")
+      .eq("ingredient_id", idSchema.parse(ingredientId));
+    const conversions = Object.fromEntries((conv ?? []).map((c) => [c.unit, Number(c.grams)]));
+    package_g = toGrams(amount, unit, conversions);
+    if (!package_g) return { error: "Dla tego produktu nie znam wagi 1 sztuki. Podaj opakowanie w g albo ml." };
+    package_label = `${amount.toLocaleString("pl-PL", { maximumFractionDigits: 2 })} ${unit}`;
+  }
+  const { supabase, listId, id, error } = await savePref(ingredientId, { package_g, package_label });
+  if (error) return { error: "Nie udało się zapisać." };
+
+  const { data: items } = await supabase
+    .from("shopping_items")
+    .select("id, need_g, need, quantity")
+    .eq("list_id", listId)
+    .eq("ingredient_id", id);
+  for (const item of items ?? []) {
+    const needG = Number(item.need_g ?? 0);
+    const exact = item.need ?? item.quantity;
+    const quantity = package_g ? packageQuantity(needG, { package_g, package_label }) : null;
+    await supabase
+      .from("shopping_items")
+      .update({ quantity: quantity ?? exact, need: quantity ? exact : null })
+      .eq("id", item.id);
+  }
+  revalidatePath("/lista");
+  return {};
 }

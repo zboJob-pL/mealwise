@@ -53,3 +53,28 @@ export function formatAmount(n: number) {
   const rounded = n >= 100 ? Math.round(n) : Math.round(n * 10) / 10;
   return rounded.toLocaleString("pl-PL", { maximumFractionDigits: 1 });
 }
+
+/** Odmiana jednostek: [1, 2–4, 5+, ułamki]. Jednostki skrócone (g, ml, szt.) się nie zmieniają. */
+const UNIT_FORMS: Record<string, [string, string, string, string]> = {
+  łyżka: ["łyżka", "łyżki", "łyżek", "łyżki"],
+  łyżeczka: ["łyżeczka", "łyżeczki", "łyżeczek", "łyżeczki"],
+  szklanka: ["szklanka", "szklanki", "szklanek", "szklanki"],
+  szczypta: ["szczypta", "szczypty", "szczypt", "szczypty"],
+  ząbek: ["ząbek", "ząbki", "ząbków", "ząbka"],
+  kromka: ["kromka", "kromki", "kromek", "kromki"],
+  plaster: ["plaster", "plastry", "plastrów", "plastra"],
+  puszka: ["puszka", "puszki", "puszek", "puszki"],
+};
+
+/** Jednostka w poprawnej formie dla liczby, np. 1 łyżka, 2 łyżki, 5 łyżek, 1,5 łyżki. */
+export function unitFor(n: number, unit: string) {
+  const forms = UNIT_FORMS[unit];
+  if (!forms) return unit;
+  if (!Number.isInteger(Math.round(n * 1000) / 1000)) return forms[3];
+  const i = Math.round(n);
+  if (i === 1) return forms[0];
+  const last = i % 10;
+  const lastTwo = i % 100;
+  if (last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14)) return forms[1];
+  return forms[2];
+}
