@@ -54,7 +54,7 @@ Klucza *Secret* / *service_role* aplikacja nie potrzebuje. Nie wpisuj go nigdzie
 
 ## 5. Import przepisów z linku (AI, opcjonalnie)
 
-Bez tego kroku wszystko działa, tylko przycisk „Z linku” pokaże, że import jest wyłączony.
+Bez tego kroku wszystko działa, a przycisku „Z linku” po prostu nie ma.
 
 1. Klucz API Claude: [platform.claude.com](https://platform.claude.com) → **API Keys → Create Key**. Ustaw w konsoli miesięczny limit wydatków (np. 5 USD).
 2. Vercel → projekt → **Settings → Environment Variables** → dodaj `ANTHROPIC_API_KEY` z tym kluczem (środowisko *Production*) → zrób ponowne wdrożenie (**Deployments → Redeploy**).

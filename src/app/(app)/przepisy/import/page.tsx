@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { requireHousehold } from "@/lib/session";
+import { buttonClass } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
 import { ImportFromUrl } from "@/components/recipes/import-from-url";
 
@@ -12,7 +14,16 @@ export default async function ImportRecipePage({ searchParams }: { searchParams:
   return (
     <>
       <PageHeader title="Przepis z linku" back={{ href: "/przepisy", label: "Przepisy" }} />
-      <ImportFromUrl householdId={household.id} initialUrl={url ?? ""} />
+      {process.env.ANTHROPIC_API_KEY ? (
+        <ImportFromUrl householdId={household.id} initialUrl={url ?? ""} />
+      ) : (
+        <div className="space-y-4 py-8 text-center">
+          <p className="text-muted">Import przepisów z linku jest wyłączony. Dodaj przepis ręcznie.</p>
+          <Link href="/przepisy/nowy" className={buttonClass("primary")}>
+            Dodaj przepis
+          </Link>
+        </div>
+      )}
     </>
   );
 }
