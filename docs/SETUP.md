@@ -21,12 +21,18 @@ Całość zajmuje około 20 minut. Żadnych kluczy nie wklejaj do czatu ani do r
 1. **Authentication → URL Configuration**
    - *Site URL*: adres aplikacji z Vercela, np. `https://mealwise.vercel.app` (na razie możesz wpisać go po kroku 4),
    - *Redirect URLs*: dodaj `https://mealwise.vercel.app/auth/callback` oraz `http://localhost:3000/auth/callback`.
-2. **Authentication → Emails → Magic Link**: temat `Logowanie do Mealwise`, treść skopiuj z pliku `supabase/templates/magic_link.html`. Dzięki temu mail zawiera też 6-cyfrowy kod, który działa w aplikacji zainstalowanej na ekranie iPhone’a.
-3. **Logowanie przez Google** (można dodać później, logowanie e-mailem działa od razu):
+2. **Logowanie przez Google** (zalecane jako główny sposób logowania):
    - [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → utwórz projekt → **OAuth consent screen** (typ *External*, nazwa *Mealwise*) → **Credentials → Create credentials → OAuth client ID → Web application**.
    - *Authorized redirect URI*: adres z Supabase → **Authentication → Sign In / Providers → Google** (wygląda jak `https://<ID>.supabase.co/auth/v1/callback`).
    - Skopiuj *Client ID* i *Client secret* do tego samego ekranu w Supabase i włącz Google.
-4. Darmowa wysyłka maili w Supabase ma niski limit (kilka maili na godzinę). Na start wystarczy. Gdy dołączą inne gospodarstwa, podłączymy własny serwer SMTP (np. Resend) w **Authentication → Emails → SMTP Settings**.
+3. **Logowanie e-mailem na start działa bez dodatkowej konfiguracji**, z dwoma ograniczeniami wbudowanej poczty Supabase:
+   - mail zawiera tylko link (bez 6-cyfrowego kodu), więc otwórz go w tej samej przeglądarce, w której logujesz się do aplikacji,
+   - Supabase wysyła maile tylko na adresy członków zespołu projektu Supabase i tylko kilka na godzinę. Domownicy powinni więc logować się przez Google.
+4. **Później, opcjonalnie: własna poczta (SMTP)**. Jest potrzebna, żeby logować się e-mailem bez ograniczeń i dostawać kod do aplikacji zainstalowanej na iPhonie. Supabase pozwala zmienić szablon maila dopiero po jej podłączeniu.
+   - [resend.com](https://resend.com) → załóż konto → **Domains → Add Domain** i dodaj rekordy DNS u dostawcy domeny (bez własnej domeny Resend wysyła tylko na Twój adres).
+   - **API Keys → Create API Key** (uprawnienie *Sending access*).
+   - Supabase → **Authentication → Emails → SMTP Settings** → włącz: host `smtp.resend.com`, port `465`, użytkownik `resend`, hasło = klucz API z Resend, nadawca np. `logowanie@twojadomena.pl`, nazwa `Mealwise`. Klucz wpisuj tylko tam, nigdy w czacie.
+   - Następnie **Authentication → Emails → Magic Link**: temat `Logowanie do Mealwise`, treść skopiuj z `supabase/templates/magic_link.html` (dodaje 6-cyfrowy kod).
 
 ## 3. Klucze dla aplikacji
 

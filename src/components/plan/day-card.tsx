@@ -3,6 +3,7 @@ import { ChefHat, Microwave } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { diffDays, formatDayPL } from "@/lib/dates";
 import type { PlanEntryRow } from "@/lib/plan-data";
+import type { MemberDay } from "@/lib/portions";
 import { Card } from "@/components/ui/card";
 import { LockDayButton, SwapButton } from "./plan-controls";
 
@@ -21,6 +22,7 @@ export function DayCard({
   today,
   planId,
   editable,
+  portions,
 }: {
   date: string;
   entries: PlanEntryRow[];
@@ -28,6 +30,7 @@ export function DayCard({
   today: string;
   planId?: string;
   editable?: boolean;
+  portions?: MemberDay[];
 }) {
   const isToday = date === today;
   const isPast = date < today;
@@ -92,14 +95,61 @@ export function DayCard({
                       : ""}
                   </p>
                 ) : null}
+                {entry?.recipe && portions && portions.length > 1 ? (
+                  <p className="mt-0.5 text-xs font-medium text-accent-strong">
+                    {portions
+                      .map((p) => {
+                        const m = p.meals.find((x) => x.slot === slot.id);
+                        return m ? `${p.name} ${m.grams ? `${m.grams} g` : `×${p.factor.toLocaleString("pl-PL")}`}` : null;
+                      })
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                ) : null}
               </div>
               {editable && entry && !isPast && !entry.locked ? <SwapButton entryId={entry.id} /> : null}
             </li>
           );
         })}
       </ul>
+      {portions && portions.some((p) => p.targets || p.snacks.length) ? <PortionSummary portions={portions} /> : null}
     </Card>
   );
+}
+
+function PortionSummary({ portions }: { portions: MemberDay[] }) {
+  return (
+    <div className="space-y-1.5 border-t border-border bg-surface-2/50 px-4 py-3 text-sm">
+      {portions.map((p) => {
+        const snacks = groupSnacks(p.snacks);
+        return (
+          <div key={p.memberId} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+            <span>
+              <span className="font-medium">{p.name}</span>
+              {snacks.length > 0 ? <span className="text-muted"> · przekąski: {snacks.join(", ")}</span> : null}
+            </span>
+            {p.targets ? (
+              <span className="text-xs tabular-nums text-muted">
+                {p.total.kcal}/{p.targets.kcal} kcal · {p.total.protein}/{p.targets.protein} g B
+              </span>
+            ) : (
+              <span className="text-xs text-muted">porcja standardowa</span>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function groupSnacks(snacks: MemberDay["snacks"]) {
+  const counts = new Map<string, { label: string; n: number }>();
+  for (const s of snacks) {
+    const c = counts.get(s.id) ?? { label: `${s.name} ${s.amount}`, n: 0 };
+    c.n++;
+    counts.set(s.id, c);
+  }
+  return [...counts.values()].map((c) => (c.n > 1 ? `${c.label} ×${c.n}` : c.label));
 }
 
 /** Co ugotować w danym dniu: dania z sesji, której dniem gotowania jest `date`. */
