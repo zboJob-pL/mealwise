@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Trash2 } from "lucide-react";
+import { ChevronRight, Trash2 } from "lucide-react";
 import { deleteInvite, removeMember } from "@/app/actions/household";
 import { requireHousehold } from "@/lib/session";
 import { LogoutButton } from "@/components/logout-button";
@@ -99,6 +99,19 @@ export default async function SettingsPage() {
               ))}
             </Card>
           ) : null}
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="px-1 text-sm font-semibold uppercase tracking-wide text-muted">Jedzenie</h2>
+          <Link href="/ustawienia/produkty" className="block">
+            <Card className="flex items-center justify-between gap-3 p-4 active:bg-surface-2">
+              <span className="min-w-0">
+                <span className="block font-medium">Moje produkty</span>
+                <span className="block text-xs text-muted">Batony, jogurty i inne własne produkty: wartości, przekąski, opakowania</span>
+              </span>
+              <ChevronRight className="size-5 shrink-0 text-muted" />
+            </Card>
+          </Link>
         </section>
 
         <section className="space-y-3">

@@ -641,3 +641,89 @@ export async function setDayLockedLocal(householdId: string, date: string, locke
     .toArray();
   for (const e of entries) await localUpdate("meal_plan_entries", { id: String(e.id) }, { locked });
 }
+
+export type OwnFoodEdit = {
+  name: string;
+  department: string;
+  /** wartości podane na 1 szt. (o wadze pieceGrams) albo na 100 g */
+  per: "szt." | "100 g";
+  pieceGrams: number | null;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  /** porcja przekąski w jednostce produktu (null = nie jest przekąską) */
+  snackAmount: number | null;
+  /** opakowanie w sklepie, np. 4 szt. albo 500 g */
+  pkg: { amount: number; unit: "g" | "ml" | "szt." } | null;
+  pantry: boolean;
+};
+
+/** Zmiana własnego produktu gospodarstwa (ekran „Moje produkty”). */
+export async function updateOwnFoodLocal(householdId: string, id: string, food: OwnFoodEdit): Promise<{ error?: string }> {
+  const name = food.name.trim().replace(/\s+/g, " ");
+  if (!name || name.length > 80) return { error: "Podaj nazwę (do 80 znaków)." };
+  const db = localDb();
+  const lower = name.toLocaleLowerCase("pl");
+  const clash = await db
+    .t("ingredients")
+    .filter((i) => i.id !== id && (!i.household_id || i.household_id === householdId) && String(i.name).toLocaleLowerCase("pl") === lower)
+    .first();
+  if (clash) return { error: "Produkt o tej nazwie już jest w katalogu." };
+  const perPiece = food.per === "szt.";
+  const pieceGrams = perPiece ? (food.pieceGrams && food.pieceGrams > 0 ? food.pieceGrams : 100) : null;
+  const f = perPiece ? 100 / pieceGrams! : 1;
+  const r = (n: number) => Math.round(Math.max(0, n) * f * 100) / 100;
+  const gramsOfPkg = food.pkg
+    ? food.pkg.unit === "szt."
+      ? pieceGrams
+        ? food.pkg.amount * pieceGrams
+        : null
+      : food.pkg.amount
+    : null;
+  if (food.pkg && !gramsOfPkg) return { error: "Podaj wagę 1 sztuki albo opakowanie w g lub ml." };
+  await localUpdate("ingredients", { id }, {
+    name,
+    department: food.department,
+    default_unit: perPiece ? "szt." : "g",
+    kcal: r(food.kcal),
+    protein: r(food.protein),
+    fat: r(food.fat),
+    carbs: r(food.carbs),
+    snack_amount: food.snackAmount && food.snackAmount > 0 ? food.snackAmount : null,
+    package_g: gramsOfPkg,
+    package_label: food.pkg ? `${String(food.pkg.amount).replace(".", ",")} ${food.pkg.unit}`.slice(0, 30) : null,
+    pantry: food.pantry,
+  });
+  // ustawienie z listy zakupów („zawsze w domu”, opakowanie) wygrywa z produktem, więc zmieniamy je razem
+  const pref = await db.t("household_ingredient_prefs").get([householdId, id]);
+  if (pref) {
+    await localUpdate(
+      "household_ingredient_prefs",
+      { household_id: householdId, ingredient_id: id },
+      { pantry: null, package_g: null, package_label: null, snack_amount: null, updated_at: new Date().toISOString() },
+    );
+  }
+  if (perPiece) {
+    const key = { ingredient_id: id, unit: "szt." };
+    if (await db.t("unit_conversions").get([id, "szt."])) await localUpdate("unit_conversions", key, { grams: pieceGrams });
+    else await localInsert("unit_conversions", { ...key, grams: pieceGrams });
+  }
+  return {};
+}
+
+/** Przepisy, w których jest produkt (wtedy nie da się go usunąć). */
+export async function recipesUsing(ingredientId: string) {
+  const db = localDb();
+  const rows = await db.t("recipe_ingredients").where("ingredient_id").equals(ingredientId).toArray();
+  const recipes = await db.t("recipes").bulkGet([...new Set(rows.map((r) => String(r.recipe_id)))]);
+  return recipes.filter(Boolean).map((r) => String(r!.name));
+}
+
+/** Usunięcie własnego produktu (znika też z dopisanych do posiłków). */
+export async function deleteOwnFoodLocal(id: string): Promise<{ error?: string }> {
+  const used = await recipesUsing(id);
+  if (used.length > 0) return { error: `Produkt jest w przepisach: ${used.join(", ")}. Najpierw usuń go z nich.` };
+  await localDelete("ingredients", { id });
+  return {};
+}
