@@ -21,7 +21,7 @@ update public.shopping_items set have = true where list_id = :'list';
 select public.sync_shopping_list(:'list', null, null, jsonb_build_array(jsonb_build_object(
   'ingredient_id', :'passata', 'name', 'Passata', 'quantity', '1 × 700 g', 'department', 'suche',
   'need', '500 g', 'need_g', 500, 'pantry', true))) is null as ok \gset
-select tests.check((select have and pantry and need = '500 g' and need_g = 500 from public.shopping_items where list_id = :'list'), 'mam w domu zostaje, ilość i sekcja zaktualizowane');
+select tests.check((select have and not pantry and need = '500 g' and need_g = 500 from public.shopping_items where list_id = :'list'), 'mam w domu i sekcja zostają, ilość zaktualizowana');
 
 select null from set_config('request.jwt.claims', '{"sub":"aaaaaaaa-2222-2222-2222-222222222222"}', false);
 select tests.check((select count(*) from public.household_ingredient_prefs) = 0, 'obcy nie widzi ustawień produktów');
