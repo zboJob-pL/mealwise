@@ -1,12 +1,19 @@
 "use client";
-import { useState } from "react";
-import { Mail } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loader2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { GoogleIcon } from "@/components/google-icon";
+import {
+  claimHandoff,
+  clearPendingHandoff,
+  isStandalone,
+  readPendingHandoff,
+  startStandaloneGoogleLogin,
+} from "@/lib/pwa-login";
 
-type Stage = "start" | "sent";
+type Stage = "start" | "sent" | "handoff";
 
 export function LoginForm({ next, linkError }: { next: string; linkError?: boolean }) {
   const [stage, setStage] = useState<Stage>("start");
@@ -17,11 +24,48 @@ export function LoginForm({ next, linkError }: { next: string; linkError?: boole
     linkError ? "Link logowania wygasł lub był już użyty. Spróbuj ponownie." : null,
   );
 
+  // Aplikacja z ekranu iPhone'a: czekamy, aż okienko logowania Google przekaże sesję.
+  useEffect(() => {
+    const pending = readPendingHandoff();
+    if (!pending) return;
+    void Promise.resolve().then(() => setStage("handoff"));
+    let stopped = false;
+    const tryClaim = async () => {
+      if (stopped || document.visibilityState !== "visible") return;
+      const current = readPendingHandoff();
+      if (!current) return setStage("start");
+      if (await claimHandoff(current.id).catch(() => false)) {
+        stopped = true;
+        clearPendingHandoff();
+        window.location.replace(current.next);
+      }
+    };
+    void tryClaim();
+    const timer = setInterval(tryClaim, 2000);
+    document.addEventListener("visibilitychange", tryClaim);
+    window.addEventListener("focus", tryClaim);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tryClaim);
+      window.removeEventListener("focus", tryClaim);
+    };
+  }, []);
+
   const redirectTo = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`;
 
   async function google() {
     setBusy(true);
     setError(null);
+    if (isStandalone()) {
+      try {
+        await startStandaloneGoogleLogin(next);
+      } catch {
+        setError("Nie udało się połączyć z Google. Spróbuj ponownie.");
+        setBusy(false);
+      }
+      return;
+    }
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
       options: { redirectTo: redirectTo() },
@@ -67,6 +111,29 @@ export function LoginForm({ next, linkError }: { next: string; linkError?: boole
       return;
     }
     window.location.assign(next);
+  }
+
+  if (stage === "handoff") {
+    return (
+      <div className="space-y-4 text-center">
+        <p className="flex items-center justify-center gap-2 font-semibold">
+          <Loader2 className="size-5 animate-spin text-accent" /> Kończę logowanie przez Google…
+        </p>
+        <p className="text-sm text-muted">
+          Jeśli widzisz okienko Google, zaloguj się w nim, a potem dotknij „Gotowe”. Aplikacja zaloguje się sama.
+        </p>
+        <button
+          className="min-h-11 text-sm text-muted underline"
+          onClick={() => {
+            clearPendingHandoff();
+            setBusy(false);
+            setStage("start");
+          }}
+        >
+          Anuluj i zacznij od nowa
+        </button>
+      </div>
+    );
   }
 
   if (stage === "sent") {
