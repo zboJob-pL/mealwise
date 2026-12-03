@@ -133,6 +133,12 @@ export function ShoppingList({
   );
   const haveItems = useMemo(() => items.filter((i) => i.have).sort((a, b) => a.name.localeCompare(b.name, "pl")), [items]);
 
+  // odhaczona pozycja zostaje na miejscu do wyjścia z ekranu; na dół spadają tylko te,
+  // które były odhaczone, gdy pierwszy raz je zobaczyliśmy (inaczej lista „skacze” pod palcem)
+  const [sunk, setSunk] = useState<Record<string, boolean>>({});
+  const unseen = toBuy.filter((i) => !(i.id in sunk));
+  if (unseen.length > 0) setSunk((s) => ({ ...s, ...Object.fromEntries(unseen.map((i) => [i.id, i.checked])) }));
+
   const groups = useMemo(() => {
     const order = [...departmentOrder, ...DEPARTMENTS.map((d) => d.id).filter((d) => !departmentOrder.includes(d))];
     return order
@@ -142,10 +148,10 @@ export function ShoppingList({
         emoji: DEPARTMENTS.find((d) => d.id === dep)?.emoji ?? "🛒",
         items: toBuy
           .filter((i) => (order.includes(i.department) ? i.department : "inne") === dep)
-          .sort((a, b) => Number(a.checked) - Number(b.checked) || a.name.localeCompare(b.name, "pl")),
+          .sort((a, b) => Number(Boolean(sunk[a.id] ?? a.checked)) - Number(Boolean(sunk[b.id] ?? b.checked)) || a.name.localeCompare(b.name, "pl")),
       }))
       .filter((g) => g.items.length > 0);
-  }, [toBuy, departmentOrder]);
+  }, [toBuy, departmentOrder, sunk]);
 
   const left = toBuy.filter((i) => !i.checked).length;
   const done = toBuy.length - left;
@@ -195,16 +201,19 @@ export function ShoppingList({
               <div className="h-2.5 overflow-hidden rounded-full bg-surface-2">
                 <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(done / toBuy.length) * 100}%` }} />
               </div>
-            </div>
-          ) : null}
-          {done > 0 ? (
-            <div className="flex justify-end px-1 text-sm">
-              <button
-                className="inline-flex min-h-10 items-center gap-1 font-medium text-muted hover:text-danger"
-                onClick={clearChecked}
-              >
-                <Trash2 className="size-4" /> Usuń odhaczone
-              </button>
+              {/* zawsze zajmuje miejsce, żeby pierwsze odhaczenie nie przesuwało listy */}
+              <div className="mt-1 flex justify-end text-sm">
+                <button
+                  className={cn(
+                    "-mb-2 inline-flex min-h-10 items-center gap-1 font-medium text-muted hover:text-danger",
+                    done === 0 && "invisible",
+                  )}
+                  onClick={clearChecked}
+                  disabled={done === 0}
+                >
+                  <Trash2 className="size-4" /> Usuń odhaczone
+                </button>
+              </div>
             </div>
           ) : null}
           {groups.map((g) => {
