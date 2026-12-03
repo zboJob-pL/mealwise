@@ -250,7 +250,7 @@ export function RecipeForm({
               </div>
             </div>
 
-            <label className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3.5 py-3">
+            <label className="flex items-center justify-between gap-3 rounded-2xl bg-surface-2 px-3.5 py-3">
               <span className="flex items-center gap-3">
                 <Microwave className="size-5 text-accent" />
                 <span>
@@ -275,7 +275,7 @@ export function RecipeForm({
                     type="button"
                     onClick={() => setShelfLife(d)}
                     className={cn(
-                      "h-10 rounded-xl border text-sm font-medium transition",
+                      "h-10 rounded-2xl border text-sm font-medium transition",
                       shelfLife === d ? "border-accent bg-accent-soft text-accent-strong" : "border-border text-muted",
                     )}
                     aria-pressed={shelfLife === d}
@@ -300,7 +300,7 @@ export function RecipeForm({
                   const amount = parseDecimal(r.amount);
                   const unconvertible = amount > 0 && toGrams(amount, r.unit, conversionsOf(r.ingredient)) === null;
                   return (
-                    <li key={r.key} className="rounded-xl border border-border p-2.5">
+                    <li key={r.key} className="rounded-2xl border border-border p-2.5">
                       <div className="flex items-center gap-2">
                         <GripVertical className="size-4 shrink-0 text-muted/50" />
                         <span className="min-w-0 flex-1 truncate font-medium">{r.ingredient.name}</span>

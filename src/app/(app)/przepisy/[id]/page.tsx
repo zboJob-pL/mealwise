@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, ExternalLink, Minus, Pencil, Plus, Refrigerator, Microwave, UtensilsCrossed } from "lucide-react";
+import { Clock, ExternalLink, Minus, Pencil, Plus, Refrigerator, Microwave } from "lucide-react";
 import { requireHousehold } from "@/lib/session";
 import { loadRecipe } from "@/lib/recipe-queries";
 import { signedPhotoUrls } from "@/lib/recipes";
@@ -10,6 +10,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Card, Chip } from "@/components/ui/card";
 import { MacroSummary } from "@/components/recipes/macro-summary";
 import { DeleteRecipeButton } from "@/components/recipes/delete-recipe-button";
+import { RecipeThumb } from "@/components/food/recipe-thumb";
 
 export default async function RecipePage({
   params,
@@ -43,16 +44,13 @@ export default async function RecipePage({
 
       <div className="grid gap-4 md:grid-cols-2 md:items-start">
         <div className="space-y-4">
-          <div className="relative aspect-[16/10] overflow-hidden rounded-2xl bg-surface-2">
-            {photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={photoUrl} alt="" className="absolute inset-0 size-full object-cover" />
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-accent-soft to-surface-2">
-                <UtensilsCrossed className="size-10 text-accent/60" />
-              </div>
-            )}
-          </div>
+          <RecipeThumb
+            name={recipe.name}
+            tags={recipe.tags}
+            photoUrl={photoUrl}
+            className="aspect-[16/10] w-full rounded-3xl shadow-soft"
+            emojiClassName="text-8xl"
+          />
 
           <div className="flex flex-wrap gap-1.5">
             <Chip>
@@ -78,7 +76,7 @@ export default async function RecipePage({
           </div>
 
           <Card className="p-4">
-            <p className="mb-3 text-sm font-medium text-muted">Na porcję</p>
+            <p className="mb-3 text-sm font-bold">Na porcję</p>
             <MacroSummary
               kcal={Number(recipe.kcal_per_serving)}
               protein={Number(recipe.protein_per_serving)}
@@ -91,13 +89,13 @@ export default async function RecipePage({
         <div className="space-y-4">
           <Card className="p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-semibold">Składniki</h2>
+              <h2 className="text-lg font-bold">Składniki</h2>
               <div className="flex items-center gap-1 rounded-full bg-surface-2 p-1">
                 <Link
                   href={`?porcje=${Math.max(1, servings - 1)}`}
                   scroll={false}
                   replace
-                  className="flex size-7 items-center justify-center rounded-full hover:bg-surface"
+                  className="flex size-9 items-center justify-center rounded-full bg-surface shadow-soft active:scale-95"
                   aria-label="Mniej porcji"
                 >
                   <Minus className="size-4" />
@@ -107,7 +105,7 @@ export default async function RecipePage({
                   href={`?porcje=${Math.min(50, servings + 1)}`}
                   scroll={false}
                   replace
-                  className="flex size-7 items-center justify-center rounded-full hover:bg-surface"
+                  className="flex size-9 items-center justify-center rounded-full bg-surface shadow-soft active:scale-95"
                   aria-label="Więcej porcji"
                 >
                   <Plus className="size-4" />
@@ -131,11 +129,11 @@ export default async function RecipePage({
 
           {recipe.steps.length > 0 ? (
             <Card className="p-4">
-              <h2 className="mb-3 font-semibold">Przygotowanie</h2>
+              <h2 className="mb-3 text-lg font-bold">Przygotowanie</h2>
               <ol className="space-y-3">
                 {recipe.steps.map((s, i) => (
                   <li key={i} className="flex gap-3">
-                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-bold text-accent-strong">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-fg">
                       {i + 1}
                     </span>
                     <p className="leading-relaxed">{s}</p>

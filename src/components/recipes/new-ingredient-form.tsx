@@ -52,7 +52,7 @@ export function NewIngredientForm({
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-accent/40 bg-accent-soft/40 p-3">
+    <div className="space-y-3 rounded-2xl border border-accent/40 bg-accent-soft/40 p-3">
       <p className="text-sm font-semibold">Nowy produkt w katalogu Twojego domu</p>
       <Field label="Nazwa">
         <Input value={form.name} onChange={set("name")} maxLength={80} />

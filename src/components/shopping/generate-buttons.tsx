@@ -20,12 +20,12 @@ export function GenerateListButtons({ hasItems }: { hasItems: boolean }) {
 
   return (
     <div className="mb-4 space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => run("session")} disabled={pending} variant={hasItems ? "secondary" : "primary"}>
+      <div className="grid grid-cols-2 gap-2">
+        <Button onClick={() => run("session")} disabled={pending} variant={hasItems ? "secondary" : "primary"}>
           {pending && which === "session" ? <Loader2 className="size-4 animate-spin" /> : <ChefHat className="size-4" />}
-          Na najbliższe gotowanie
+          Na gotowanie
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => run("plan")} disabled={pending}>
+        <Button variant="secondary" onClick={() => run("plan")} disabled={pending}>
           {pending && which === "plan" ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
           Na cały plan
         </Button>

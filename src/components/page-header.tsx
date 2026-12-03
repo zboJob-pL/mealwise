@@ -23,7 +23,7 @@ export function PageHeader({
               {back.label}
             </Link>
           ) : null}
-          <h1 className="truncate text-[28px] font-extrabold leading-tight tracking-tight">{title}</h1>
+          <h1 className="line-clamp-2 text-balance break-words text-[28px] font-extrabold leading-tight tracking-tight">{title}</h1>
           {subtitle ? <p className="mt-0.5 text-sm text-muted">{subtitle}</p> : null}
         </div>
         {action ? <div className="flex shrink-0 items-center gap-2">{action}</div> : null}
