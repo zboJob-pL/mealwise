@@ -21,7 +21,7 @@ export async function createHousehold(_: ActionState, formData: FormData): Promi
     p_display_name: parsed.data.displayName,
   });
   if (error) return { error: error.message };
-  redirect("/");
+  redirect("/start/zapros");
 }
 
 export async function acceptInvite(_: ActionState, formData: FormData): Promise<ActionState> {
