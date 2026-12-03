@@ -1,0 +1,63 @@
+# Uruchomienie Mealwise
+
+Potrzebne są dwa darmowe konta: **Supabase** (baza danych i logowanie) i **Vercel** (hosting aplikacji).
+Całość zajmuje około 20 minut. Żadnych kluczy nie wklejaj do czatu ani do repozytorium, tylko w miejsca opisane niżej.
+
+## 1. Supabase: projekt i baza
+
+1. Załóż konto na [supabase.com](https://supabase.com) i utwórz projekt (region: **Central EU (Frankfurt)**). Zapisz hasło do bazy w menedżerze haseł.
+2. Wgraj strukturę bazy. Najprościej przez GitHub (migracje będą się wtedy wgrywać same po każdym scaleniu PR):
+   - Supabase → avatar w prawym górnym rogu → **Account preferences → Access Tokens** → utwórz token.
+   - GitHub → repozytorium → **Settings → Secrets and variables → Actions → New repository secret**, dodaj trzy sekrety:
+     - `SUPABASE_ACCESS_TOKEN`: token z poprzedniego kroku,
+     - `SUPABASE_PROJECT_ID`: identyfikator projektu (część adresu `https://<ID>.supabase.co`, widoczny też w **Project Settings → General**),
+     - `SUPABASE_DB_PASSWORD`: hasło do bazy z punktu 1.
+   - GitHub → **Actions → Wgraj migracje do Supabase → Run workflow**.
+
+   Wariant ręczny: Supabase → **SQL Editor**, wklej po kolei pliki z `supabase/migrations/` (w kolejności nazw) i uruchom każdy.
+
+## 2. Supabase: logowanie
+
+1. **Authentication → URL Configuration**
+   - *Site URL*: adres aplikacji z Vercela, np. `https://mealwise.vercel.app` (na razie możesz wpisać go po kroku 4),
+   - *Redirect URLs*: dodaj `https://mealwise.vercel.app/auth/callback` oraz `http://localhost:3000/auth/callback`.
+2. **Authentication → Emails → Magic Link**: temat `Logowanie do Mealwise`, treść skopiuj z pliku `supabase/templates/magic_link.html`. Dzięki temu mail zawiera też 6-cyfrowy kod, który działa w aplikacji zainstalowanej na ekranie iPhone’a.
+3. **Logowanie przez Google** (można dodać później, logowanie e-mailem działa od razu):
+   - [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → utwórz projekt → **OAuth consent screen** (typ *External*, nazwa *Mealwise*) → **Credentials → Create credentials → OAuth client ID → Web application**.
+   - *Authorized redirect URI*: adres z Supabase → **Authentication → Sign In / Providers → Google** (wygląda jak `https://<ID>.supabase.co/auth/v1/callback`).
+   - Skopiuj *Client ID* i *Client secret* do tego samego ekranu w Supabase i włącz Google.
+4. Darmowa wysyłka maili w Supabase ma niski limit (kilka maili na godzinę). Na start wystarczy. Gdy dołączą inne gospodarstwa, podłączymy własny serwer SMTP (np. Resend) w **Authentication → Emails → SMTP Settings**.
+
+## 3. Klucze dla aplikacji
+
+Supabase → **Project Settings → API Keys** (oraz **Data API** dla adresu). Potrzebne są dwie wartości, obie publiczne z założenia (chroni je RLS w bazie):
+
+| Zmienna | Skąd |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<ID>.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | klucz *Publishable* (`sb_publishable_…`) |
+| `NEXT_PUBLIC_SITE_URL` | adres aplikacji, np. `https://mealwise.vercel.app` |
+
+Klucza *Secret* / *service_role* aplikacja nie potrzebuje. Nie wpisuj go nigdzie.
+
+## 4. Vercel: hosting
+
+1. [vercel.com](https://vercel.com) → zaloguj się przez GitHub → **Add New → Project** → wybierz repozytorium `mealwise`.
+2. W **Environment Variables** wpisz trzy zmienne z tabeli powyżej → **Deploy**.
+3. Po wdrożeniu wróć do kroku 2.1 i wpisz właściwy adres w Supabase.
+
+## 5. iPhone
+
+Otwórz adres aplikacji w Safari → **Udostępnij → Dodaj do ekranu początkowego**. Aplikacja działa też normalnie w przeglądarce na telefonie i komputerze.
+
+## Praca lokalna (dla programisty)
+
+```bash
+cp .env.example .env.local   # uzupełnij wartości
+npm install
+npm run dev                  # http://localhost:3000
+npm test                     # testy logiki
+npm run test:db              # testy migracji i RLS na lokalnym Postgresie (bez Dockera)
+```
+
+Z Dockerem można też uruchomić pełny lokalny Supabase: `npx supabase start` (konfiguracja w `supabase/config.jsonc`).
