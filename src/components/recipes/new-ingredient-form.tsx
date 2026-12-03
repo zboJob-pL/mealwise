@@ -7,6 +7,8 @@ import { parseDecimal } from "@/lib/parse";
 import type { Ingredient } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { OffSearch } from "@/components/food/off-search";
+import { offDisplayName, type OffProduct } from "@/lib/off";
 
 export function NewIngredientForm({
   initialName,
@@ -33,6 +35,19 @@ export function NewIngredientForm({
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const massUnit = ["g", "kg", "ml", "l"].includes(form.default_unit);
 
+  function fromOff(p: OffProduct) {
+    const str = (n: number) => String(n).replace(".", ",");
+    setForm((f) => ({
+      ...f,
+      name: offDisplayName(p),
+      kcal: str(p.kcal),
+      protein: str(p.protein),
+      fat: str(p.fat),
+      carbs: str(p.carbs),
+      piece_grams: p.servingGrams && !f.piece_grams ? str(p.servingGrams) : f.piece_grams,
+    }));
+  }
+
   function submit() {
     setError(null);
     start(async () => {
@@ -57,6 +72,7 @@ export function NewIngredientForm({
       <Field label="Nazwa">
         <Input value={form.name} onChange={set("name")} maxLength={80} />
       </Field>
+      <OffSearch query={form.name} onPick={fromOff} />
       <div className="grid grid-cols-2 gap-2">
         <Field label="Dział sklepu">
           <Select value={form.department} onChange={set("department")}>

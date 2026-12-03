@@ -31,6 +31,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
+import { OffSearch } from "@/components/food/off-search";
+import { offDisplayName, type OffProduct } from "@/lib/off";
 import { usePlanHousehold } from "./plan-context";
 
 export const SLOT_LABELS: Record<MealSlot, string> = {
@@ -630,6 +632,22 @@ function OwnFoodForm({ initialName, onCreated }: { initialName: string; onCreate
   const set = (k: "name" | "department" | "pieceGrams" | "kcal" | "protein" | "fat" | "carbs") =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  function fromOff(p: OffProduct) {
+    const str = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
+    // sztuka/porcja z etykiety: wartości na sztukę, inaczej na 100 g
+    const f = p.servingGrams ? p.servingGrams / 100 : 1;
+    setForm((x) => ({
+      ...x,
+      name: offDisplayName(p),
+      per: p.servingGrams ? "szt." : "100 g",
+      pieceGrams: p.servingGrams ? str(p.servingGrams) : "",
+      kcal: str(p.kcal * f),
+      protein: str(p.protein * f),
+      fat: str(p.fat * f),
+      carbs: str(p.carbs * f),
+    }));
+  }
+
   function submit() {
     setError(null);
     const kcal = parseDecimal(form.kcal);
@@ -654,8 +672,9 @@ function OwnFoodForm({ initialName, onCreated }: { initialName: string; onCreate
   return (
     <div className="space-y-3">
       <Field label="Nazwa">
-        <Input value={form.name} onChange={set("name")} maxLength={80} placeholder="np. Baton proteinowy" />
+        <Input value={form.name} onChange={set("name")} maxLength={80} placeholder="np. Baton proteinowy albo kod kreskowy" />
       </Field>
+      <OffSearch query={form.name} onPick={fromOff} />
       <div className="grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1">
         {(["szt.", "100 g"] as const).map((p) => (
           <button
