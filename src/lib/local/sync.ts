@@ -44,9 +44,12 @@ function isNetworkError(message: string | undefined) {
 // ---------------------------------------------------------------------------
 // Zapisy lokalne (natychmiast na ekranie, w tle do bazy)
 
-async function enqueue(op: Omit<OutboxOp, "createdAt">, apply: () => Promise<unknown>) {
+type NewOp = OutboxOp extends infer T ? (T extends OutboxOp ? Omit<T, "createdAt"> : never) : never;
+
+async function enqueue(op: NewOp, apply: () => Promise<unknown>) {
   const db = localDb();
-  await db.transaction("rw", [db.table(op.table), db.outbox], async () => {
+  const tables = op.op === "rpc" ? op.tables : [op.table];
+  await db.transaction("rw", [...tables.map((t) => db.table(t)), db.outbox], async () => {
     await apply();
     await db.outbox.add({ ...op, createdAt: Date.now() });
   });
@@ -68,6 +71,19 @@ export async function localUpdate(table: SyncTable, key: Record<string, string>,
 
 export async function localDelete(table: SyncTable, key: Record<string, string>) {
   await enqueue({ table, op: "delete", key }, () => deleteWithChildren(table, key));
+}
+
+/**
+ * Operacja na wielu wierszach naraz (np. ułożenie planu): `apply` zmienia lokalną bazę od razu,
+ * a funkcja `name` w bazie zrobi to samo na serwerze przy synchronizacji.
+ */
+export async function localRpc(
+  name: string,
+  args: Record<string, unknown>,
+  tables: SyncTable[],
+  apply: () => Promise<unknown>,
+) {
+  await enqueue({ op: "rpc", name, args, tables }, apply);
 }
 
 /** Usunięcie wielu wierszy naraz (np. „Usuń odhaczone”). */
@@ -93,7 +109,8 @@ async function push(): Promise<"ok" | "offline"> {
   for (const op of ops) {
     let error: { message: string; code?: string } | null = null;
     try {
-      if (op.op === "insert") ({ error } = await supabase.from(op.table).insert(op.data!));
+      if (op.op === "rpc") ({ error } = await supabase.rpc(op.name, op.args));
+      else if (op.op === "insert") ({ error } = await supabase.from(op.table).insert(op.data!));
       else if (op.op === "update") ({ error } = await supabase.from(op.table).update(op.data!).match(op.key));
       else ({ error } = await supabase.from(op.table).delete().match(op.key));
     } catch (e) {
@@ -102,7 +119,16 @@ async function push(): Promise<"ok" | "offline"> {
     if (error && isNetworkError(error.message)) return "offline";
     // 23505: wiersz już jest (np. ponowna wysyłka po zerwanym połączeniu). Inny błąd (np. RLS) = operacji
     // nie da się wykonać; usuwamy ją, a następne pobranie przywróci stan z serwera.
-    if (error && error.code !== "23505") console.warn("Mealwise: odrzucona zmiana", op.table, error.message);
+    if (error && error.code !== "23505") {
+      console.warn("Mealwise: odrzucona zmiana", op.op === "rpc" ? op.name : op.table, error.message);
+      if (op.op === "rpc") {
+        // lokalnie zastosowana operacja zbiorcza nie przeszła: odtwarzamy te tabele w całości z serwera
+        await db.transaction("rw", [...op.tables.map((t) => db.table(t)), db.meta], async () => {
+          await Promise.all(op.tables.map((t) => db.t(t).clear()));
+          await db.meta.delete("cursor");
+        });
+      }
+    }
     await db.outbox.delete(op.seq!);
   }
   setStatus({ pending: await db.outbox.count() });
@@ -133,15 +159,21 @@ async function pull(): Promise<"ok" | "offline" | "error"> {
   const tables = Object.keys(SYNC_TABLES) as SyncTable[];
   await db.transaction("rw", [...tables.map((t) => db.table(t)), db.outbox, db.meta], async () => {
     // zmiany czekające w kolejce mają pierwszeństwo przed tym, co przyszło z serwera
-    const pending = new Set((await db.outbox.toArray()).map((o) => `${o.table}:${JSON.stringify(dexieKey(o.table, o.key))}`));
+    const ops = await db.outbox.toArray();
+    const pending = new Set(
+      ops.flatMap((o) => (o.op === "rpc" ? [] : [`${o.table}:${JSON.stringify(dexieKey(o.table, o.key))}`])),
+    );
+    // tabele zmieniane przez czekającą operację zbiorczą (np. plan ułożony offline) zostają lokalne do jej wysłania
+    const frozen = new Set(ops.flatMap((o) => (o.op === "rpc" ? o.tables : [])));
     for (const t of tables) {
+      if (frozen.has(t)) continue;
       const rows = ((data![t] as Row[]) ?? []).filter(
         (r) => !pending.has(`${t}:${JSON.stringify(dexieKey(t, keyOf(t, r)))}`),
       );
       if (rows.length) await db.t(t).bulkPut(rows);
     }
     for (const d of data!.deleted ?? []) {
-      if (!(d.table in SYNC_TABLES)) continue;
+      if (!(d.table in SYNC_TABLES) || frozen.has(d.table as SyncTable)) continue;
       const t = d.table as SyncTable;
       const parts = d.key.split("|");
       const key = Object.fromEntries(SYNC_TABLES[t].key.map((c, i) => [c, parts[i]]));

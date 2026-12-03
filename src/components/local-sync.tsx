@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { CloudOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { getSyncStatus, initLocal, scheduleSync, subscribeSync, syncNow, type SyncStatus } from "@/lib/local/sync";
@@ -17,6 +18,12 @@ export function useSyncStatus() {
  */
 export function LocalSync({ userId }: { userId: string }) {
   const status = useSyncStatus();
+  const pathname = usePathname();
+
+  // po przejściu na inny ekran (np. po zapisaniu przepisu na serwerze) pobierz świeże zmiany
+  useEffect(() => {
+    scheduleSync(0);
+  }, [pathname]);
 
   useEffect(() => {
     let cancelled = false;

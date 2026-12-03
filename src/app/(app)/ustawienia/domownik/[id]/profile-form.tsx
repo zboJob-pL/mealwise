@@ -2,7 +2,7 @@
 import { useActionState, useMemo, useState } from "react";
 import { Dumbbell } from "lucide-react";
 import { updateNutritionProfile } from "@/app/actions/profile";
-import type { MemberProfileRow } from "@/lib/plan-data";
+import type { MemberProfileRow } from "@/lib/plan-view";
 import { ACTIVITY_LEVELS, effectiveTargets, PROTEIN_PER_KG, type NutritionProfile } from "@/lib/targets";
 import { addDays } from "@/lib/dates";
 import { parseDecimal } from "@/lib/parse";

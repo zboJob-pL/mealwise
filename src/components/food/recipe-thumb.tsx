@@ -1,7 +1,9 @@
+"use client";
+import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { foodEmoji, foodTint } from "@/lib/food-visual";
 
-/** Miniatura dania: zdjęcie albo emoji na ciepłym tle. */
+/** Miniatura dania: zdjęcie albo emoji na ciepłym tle (także gdy zdjęcia nie da się wczytać, np. offline). */
 export function RecipeThumb({
   name,
   tags,
@@ -15,10 +17,17 @@ export function RecipeThumb({
   className?: string;
   emojiClassName?: string;
 }) {
-  if (photoUrl) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (photoUrl && failed !== photoUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={photoUrl} alt="" loading="lazy" className={cn("object-cover", className)} />
+      <img
+        src={photoUrl}
+        alt=""
+        loading="lazy"
+        onError={() => setFailed(photoUrl)}
+        className={cn("object-cover", className)}
+      />
     );
   }
   const tint = foodTint(name);

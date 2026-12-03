@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ChefHat, Cookie, Microwave } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { diffDays, formatDayPL } from "@/lib/dates";
-import type { PlanEntryRow } from "@/lib/plan-data";
+import type { PlanEntryRow } from "@/lib/plan-view";
 import type { MemberDay } from "@/lib/portions";
 import { Card } from "@/components/ui/card";
 import { RecipeThumb } from "@/components/food/recipe-thumb";

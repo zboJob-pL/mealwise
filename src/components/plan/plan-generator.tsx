@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ChefHat, Loader2, Minus, Plus, Sparkles } from "lucide-react";
-import { generatePlanRange } from "@/app/actions/plan";
+import { generatePlanLocal } from "@/lib/local/plan";
+import { usePlanHousehold } from "./plan-context";
 import { cn } from "@/lib/cn";
 import { addDays, dateRange, diffDays, formatDayPL } from "@/lib/dates";
 import { MAX_PLAN_DAYS, sessionLength } from "@/lib/planner";
@@ -24,6 +25,7 @@ export function PlanGenerator({
   cookEveryDays: number;
   onDone?: () => void;
 }) {
+  const household = usePlanHousehold();
   const [start, setStart] = useState(defaultStart);
   const [days, setDays] = useState(7);
   const [pending, startTransition] = useTransition();
@@ -45,7 +47,7 @@ export function PlanGenerator({
 
   function run() {
     startTransition(async () => {
-      const res = await generatePlanRange(start, days);
+      const res = await generatePlanLocal(household, start, days);
       setError(res.error ?? null);
       setWarnings(res.warnings ?? []);
       if (!res.error) onDone?.();
