@@ -4,7 +4,7 @@ import { requireHousehold } from "@/lib/session";
 import { loadRecipe } from "@/lib/recipe-queries";
 import { signedPhotoUrls } from "@/lib/recipes";
 import { mealTypeLabel } from "@/lib/meal-types";
-import { formatAmount } from "@/lib/units";
+import { formatAmount, unitFor } from "@/lib/units";
 import { PageHeader } from "@/components/page-header";
 import { buttonClass } from "@/components/ui/button";
 import { Card, Chip } from "@/components/ui/card";
@@ -120,7 +120,7 @@ export default async function RecipePage({
                     {ri.note ? <span className="text-sm text-muted">, {ri.note}</span> : null}
                   </span>
                   <span className="shrink-0 font-medium tabular-nums">
-                    {formatAmount(Number(ri.amount) * scale)} {ri.unit}
+                    {formatAmount(Number(ri.amount) * scale)} {unitFor(Number(ri.amount) * scale, ri.unit)}
                   </span>
                 </li>
               ))}
