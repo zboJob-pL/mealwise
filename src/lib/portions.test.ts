@@ -47,22 +47,48 @@ describe("planDay", () => {
     expect(k.factor).toBe(1);
   });
 
-  it("brakujące kcal dobierają przekąski, a kto ma cel blisko planu, nie dostaje nic", () => {
+  it("najwyżej jedna przekąska dziennie, a kto ma cel blisko planu, nie dostaje nic", () => {
     const [k, a] = planDay(meals, members, [skyr, bar]);
     expect(a.snacks).toEqual([]);
-    expect(k.snacks.length).toBeGreaterThan(0);
-    expect(Math.abs(k.total.kcal - 2400)).toBeLessThanOrEqual(150);
+    // brakuje 800 kcal: jedna przekąska najbliższa brakowi, reszta niedoboru zostaje
+    expect(k.snacks).toEqual([bar]);
+    expect(k.total.kcal).toBe(1950);
   });
 
-  it("brakujące białko dobierają przekąski białkowe", () => {
+  it("gdy brakuje białka, przekąska jest białkowa", () => {
     const [k] = planDay(meals, [{ id: "k", name: "K", targets: { kcal: 2000, protein: 130, fat: 80, carbs: 250 } }], [skyr, bar]);
-    expect(k.snacks[0]).toBe(skyr);
-    expect(k.total.protein).toBeGreaterThan(130 - 10);
+    expect(k.snacks).toEqual([skyr]);
+    expect(k.total.protein).toBe(107);
+  });
+
+  it("przekąska nie przekracza mocno celu kcal", () => {
+    const [k] = planDay(meals, [{ id: "k", name: "K", targets: { kcal: 1800, protein: 90, fat: 80, carbs: 250 } }], [bar]);
+    expect(k.snacks).toEqual([]);
   });
 
   it("osoba bez profilu dostaje tę samą porcję bez przekąsek", () => {
     const [x] = planDay(meals, [{ id: "x", name: "Zosia", targets: null }], [skyr]);
     expect(x.meals[0].grams).toBe(300);
     expect(x.snacks).toEqual([]);
+  });
+});
+
+describe("kilka przekąsek dziennie", () => {
+  const meal = { slot: "obiad", recipeId: "r", name: "Obiad", kcal: 1400, protein: 70, fat: 0, carbs: 0, servingGrams: 400 };
+  const skyr = { id: "s", name: "Skyr", amount: "150 g", kcal: 95, protein: 17 };
+  const bar = { id: "b", name: "Baton", amount: "1 szt.", kcal: 250, protein: 10 };
+  const apple = { id: "a", name: "Jabłko", amount: "1 szt.", kcal: 80, protein: 0 };
+  const member = { id: "k", name: "K", targets: { kcal: 2000, protein: 100, fat: 0, carbs: 0 } };
+
+  it("dobiera różne przekąski, najwyżej tyle, ile ustawiono", () => {
+    const [k] = planDay([meal], [member], [skyr, bar, apple], 3);
+    expect(k.snacks.length).toBeLessThanOrEqual(3);
+    expect(new Set(k.snacks.map((s) => s.id)).size).toBe(k.snacks.length);
+    expect(k.snacks[0]).toBe(skyr);
+  });
+
+  it("0 przekąsek w ustawieniach = bez przekąsek", () => {
+    const [k] = planDay([meal], [member], [skyr, bar], 0);
+    expect(k.snacks).toEqual([]);
   });
 });

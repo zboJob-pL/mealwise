@@ -125,6 +125,7 @@ export function portionsForDay(
   entries: PlanEntryRow[],
   members: MemberProfileRow[],
   snacks: SnackOption[],
+  maxSnacks = 1,
 ): MemberDay[] {
   const meals: DayMeal[] = entries
     .filter((e) => e.date === date && e.recipe)
@@ -143,5 +144,6 @@ export function portionsForDay(
     meals,
     members.map((m) => ({ id: m.id, name: m.display_name, targets: effectiveTargets(m, date) })),
     snacks,
+    maxSnacks,
   );
 }

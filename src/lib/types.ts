@@ -3,6 +3,8 @@ export type Household = {
   name: string;
   cook_every_days: number;
   max_prep_minutes: number;
+  /** ile przekąsek dziennie planer może dobrać każdej osobie (0–3) */
+  snacks_per_day: number;
   department_order: string[];
 };
 

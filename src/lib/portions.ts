@@ -1,6 +1,6 @@
 /**
  * Wszyscy domownicy jedzą te same porcje. Brakujące kcal i białko do celu każdej osoby
- * dobierają przekąski (np. skyr): najpierw białkowe, potem te, które najlepiej domykają kcal.
+ * uzupełniają przekąski między posiłkami (np. skyr), najwyżej tyle, ile ustawiono w gospodarstwie.
  */
 import type { Macros } from "./nutrition";
 
@@ -34,9 +34,38 @@ export type MemberDay = {
 const PROTEIN_TOLERANCE_G = 8;
 /** Brak do celu kcal, poniżej którego nie dokładamy przekąski. */
 const KCAL_TOLERANCE = 150;
-const MAX_SNACKS = 4;
+/** Ile przekąska może przekroczyć brakujące kcal. */
+const KCAL_OVERSHOOT = 100;
 
-export function planDay(meals: DayMeal[], members: MemberInput[], snackOptions: SnackOption[]): MemberDay[] {
+/**
+ * Następna przekąska dnia (zwykły posiłek między posiłkami, ich liczba to ustawienie gospodarstwa).
+ * Większość kcal ma pochodzić z posiłków: przekąski są różne, a mały niedobór zostaje.
+ */
+export function pickSnack(
+  kcalGap: number,
+  proteinGap: number,
+  options: SnackOption[],
+  used: SnackOption[] = [],
+): SnackOption | null {
+  if (kcalGap <= KCAL_TOLERANCE && proteinGap <= PROTEIN_TOLERANCE_G) return null;
+  // różne przekąski w ciągu dnia, nie kilka razy to samo
+  const usable = options.filter((s) => s.kcal > 0 && !used.some((u) => u.id === s.id));
+  const fitting = usable.filter((s) => s.kcal <= Math.max(kcalGap, 0) + KCAL_OVERSHOOT);
+  if (fitting.length === 0) return null;
+  if (proteinGap > PROTEIN_TOLERANCE_G) {
+    // brakuje białka: najbardziej białkowa przekąska, która mieści się w kcal
+    return [...fitting].sort((a, b) => b.protein / b.kcal - a.protein / a.kcal)[0];
+  }
+  // brakuje kcal: przekąska najbliższa brakującej ilości
+  return [...fitting].sort((a, b) => Math.abs(kcalGap - a.kcal) - Math.abs(kcalGap - b.kcal) || b.protein - a.protein)[0];
+}
+
+export function planDay(
+  meals: DayMeal[],
+  members: MemberInput[],
+  snackOptions: SnackOption[],
+  maxSnacks = 1,
+): MemberDay[] {
   const mealRows = meals.map((m) => ({
     slot: m.slot,
     recipeId: m.recipeId,
@@ -46,34 +75,18 @@ export function planDay(meals: DayMeal[], members: MemberInput[], snackOptions: 
   }));
   const mealKcal = mealRows.reduce((s, m) => s + m.kcal, 0);
   const mealProtein = mealRows.reduce((s, m) => s + m.protein, 0);
-  const usable = snackOptions.filter((s) => s.kcal > 0);
-  const byProtein = [...usable].sort((a, b) => b.protein / b.kcal - a.protein / a.kcal);
 
   return members.map((member) => {
     const t = member.targets;
     const snacks: SnackOption[] = [];
     let kcal = mealKcal;
     let protein = mealProtein;
-
-    if (t && meals.length > 0) {
-      while (snacks.length < MAX_SNACKS) {
-        const kcalGap = t.kcal - kcal;
-        const proteinGap = t.protein - protein;
-        let pick: SnackOption | undefined;
-        if (proteinGap > PROTEIN_TOLERANCE_G && kcalGap > 50) {
-          // brakuje białka: przekąska o największej zawartości białka na kcal (może się powtórzyć)
-          pick = byProtein[0];
-        } else if (kcalGap > KCAL_TOLERANCE) {
-          // brakuje kcal: przekąska, która najlepiej domknie lukę bez dużego przekroczenia
-          pick = [...usable]
-            .filter((s) => s.kcal <= kcalGap + 80)
-            .sort((a, b) => b.kcal - a.kcal || b.protein - a.protein)[0];
-        }
-        if (!pick) break;
-        snacks.push(pick);
-        kcal += pick.kcal;
-        protein += pick.protein;
-      }
+    while (t && meals.length > 0 && snacks.length < maxSnacks) {
+      const snack = pickSnack(t.kcal - kcal, t.protein - protein, snackOptions, snacks);
+      if (!snack) break;
+      snacks.push(snack);
+      kcal += snack.kcal;
+      protein += snack.protein;
     }
 
     return {

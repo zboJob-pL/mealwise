@@ -82,9 +82,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 entries={entries.filter((e) => e.date === date)}
                 cooking={cookingFor(date, entries)}
                 today={today}
-                portions={portionsForDay(date, entries, members, snacks)}
+                portions={portionsForDay(date, entries, members, snacks, household.snacks_per_day)}
                 photos={photos}
                 meId={member.id}
+                snackSlots={household.snacks_per_day}
               />
             ))}
           </div>
@@ -156,9 +157,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               cooking={cookingFor(date, entries)}
               today={today}
               editable
-              portions={portionsForDay(date, entries, members, snacks)}
+              portions={portionsForDay(date, entries, members, snacks, household.snacks_per_day)}
               photos={photos}
               meId={member.id}
+              snackSlots={household.snacks_per_day}
             />
           ))}
           <Card id="nowy-plan" className="scroll-mt-24 p-4">

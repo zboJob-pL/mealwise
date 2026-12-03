@@ -31,6 +31,15 @@ export function HouseholdSettingsForm({ household }: { household: Household }) {
             ))}
           </Select>
         </Field>
+        <Field label="Przekąski dziennie" className="col-span-2" hint="Między posiłkami, tylko gdy brakuje do celu kcal lub białka.">
+          <Select name="snacksPerDay" defaultValue={household.snacks_per_day ?? 1}>
+            {[0, 1, 2, 3].map((n) => (
+              <option key={n} value={n}>
+                {n === 0 ? "bez przekąsek" : `do ${n}`}
+              </option>
+            ))}
+          </Select>
+        </Field>
       </div>
       <div className="flex items-center gap-3">
         <Button type="submit" size="sm" disabled={pending}>
