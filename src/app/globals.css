@@ -100,6 +100,12 @@
   --color-fat: var(--fat);
   --shadow-soft: var(--elev);
   --shadow-accent: var(--elev-accent);
+  /* miękkie pojawienie się treści po wczytaniu (bez przesunięcia, żeby nic nie skakało) */
+  --animate-appear: appear 180ms ease-out;
+  @keyframes appear {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
   --font-sans: "Plus Jakarta Sans Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -128,3 +134,8 @@ body {
 input, textarea, select, button { font: inherit; }
 /* iOS powiększa ekran przy polach < 16px */
 input, textarea, select { font-size: 16px; }
+
+/* Kto wyłączył animacje w systemie, widzi treść od razu */
+@media (prefers-reduced-motion: reduce) {
+  .animate-appear { animation: none; }
+}

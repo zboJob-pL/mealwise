@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BookOpen, Loader2, Plus } from "lucide-react";
+import { BookOpen, Plus } from "lucide-react";
 import { localDb } from "@/lib/local/db";
 import { usePhotoUrls } from "@/lib/local/photos";
 import type { Recipe } from "@/lib/types";
@@ -12,6 +12,7 @@ import { buttonClass } from "@/components/ui/button";
 import { useSyncStatus } from "@/components/local-sync";
 import { RecipeCard } from "./recipe-card";
 import { RecipeFilters } from "./recipe-filters";
+import { RecipesSkeleton } from "@/components/skeletons";
 
 const HIGH_PROTEIN_G = 30;
 
@@ -41,18 +42,11 @@ export function RecipesView({ householdId }: { householdId: string }) {
   const total = all?.length ?? 0;
 
   if (!all || (!sync.ready && total === 0)) {
-    return (
-      <>
-        <PageHeader title="Przepisy" />
-        <div className="flex justify-center py-16 text-muted">
-          <Loader2 className="size-6 animate-spin" />
-        </div>
-      </>
-    );
+    return <RecipesSkeleton />;
   }
 
   return (
-    <>
+    <div className="animate-appear">
       <PageHeader
         title="Przepisy"
         subtitle={total ? `${total} w Twoim domu` : undefined}
@@ -94,6 +88,6 @@ export function RecipesView({ householdId }: { householdId: string }) {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }

@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRecipeIdFromUrl } from "@/lib/use-recipe-id";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Clock, ExternalLink, Loader2, Minus, Pencil, Plus, Refrigerator, Microwave } from "lucide-react";
+import { Clock, ExternalLink, Minus, Pencil, Plus, Refrigerator, Microwave } from "lucide-react";
 import { localDb } from "@/lib/local/db";
 import { usePhotoUrls } from "@/lib/local/photos";
 import { mealTypeLabel } from "@/lib/meal-types";
@@ -17,6 +17,7 @@ import { MacroSummary } from "./macro-summary";
 import { DeleteRecipeButton } from "./delete-recipe-button";
 import { RecipeThumb } from "@/components/food/recipe-thumb";
 import { RecipeRating } from "./recipe-rating";
+import { RecipeDetailSkeleton } from "@/components/skeletons";
 
 async function loadLocalRecipe(id: string) {
   const db = localDb();
@@ -41,16 +42,11 @@ export function RecipeDetailView({ id: fallbackId, householdId, meId }: { id: st
   const [chosen, setServings] = useState<number | null>(null);
 
   if (!data || !data.recipe) {
+    if (!(data && sync.ready)) return <RecipeDetailSkeleton />;
     return (
       <>
         <PageHeader title="Przepis" back={{ href: "/przepisy", label: "Przepisy" }} />
-        {data && sync.ready ? (
-          <p className="py-16 text-center text-muted">Nie ma takiego przepisu.</p>
-        ) : (
-          <div className="flex justify-center py-16 text-muted">
-            <Loader2 className="size-6 animate-spin" />
-          </div>
-        )}
+        <p className="py-16 text-center text-muted">Nie ma takiego przepisu.</p>
       </>
     );
   }
@@ -62,7 +58,7 @@ export function RecipeDetailView({ id: fallbackId, householdId, meId }: { id: st
   const host = recipe.source_url ? safeHost(recipe.source_url) : null;
 
   return (
-    <>
+    <div className="animate-appear">
       <PageHeader
         title={recipe.name}
         back={{ href: "/przepisy", label: "Przepisy" }}
@@ -212,7 +208,7 @@ export function RecipeDetailView({ id: fallbackId, householdId, meId }: { id: st
           </div>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Check, ChevronDown, Home, Loader2, MoreHorizontal, Plus, ShoppingCart, Trash2, Undo2 } from "lucide-react";
+import { Check, ChevronDown, Home, MoreHorizontal, Plus, ShoppingCart, Trash2, Undo2 } from "lucide-react";
 import { DEPARTMENTS } from "@/lib/departments";
 import { formatDayPL } from "@/lib/dates";
 import { localDb } from "@/lib/local/db";
@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/page-header";
 import { useSyncStatus } from "@/components/local-sync";
 import { GenerateListButtons } from "./generate-buttons";
 import { ItemMenu } from "./item-menu";
+import { ShoppingListSkeleton } from "@/components/skeletons";
 
 export type Item = {
   id: string;
@@ -162,18 +163,11 @@ export function ShoppingList({
       : undefined;
 
   if (!data || (!sync.ready && !list)) {
-    return (
-      <>
-        <PageHeader title="Lista zakupów" />
-        <div className="flex justify-center py-16 text-muted">
-          <Loader2 className="size-6 animate-spin" />
-        </div>
-      </>
-    );
+    return <ShoppingListSkeleton />;
   }
 
   return (
-    <>
+    <div className="animate-appear">
     <PageHeader title="Lista zakupów" subtitle={range} />
     <GenerateListButtons householdId={householdId} hasItems={items.length > 0} scope={list?.scope ?? null} />
     <div className="space-y-4">
@@ -368,6 +362,6 @@ export function ShoppingList({
         />
       ) : null}
     </div>
-    </>
+    </div>
   );
 }
