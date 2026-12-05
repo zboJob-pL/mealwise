@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { BookOpen, CalendarDays, ChefHat, Flame, Loader2 } from "lucide-react";
+import { BookOpen, CalendarDays, ChefHat, Flame } from "lucide-react";
 import { addDays, todayPL } from "@/lib/dates";
 import { ensureStoredSnacks, loadLocalPlanView } from "@/lib/local/plan";
 import { usePhotoUrls } from "@/lib/local/photos";
@@ -13,6 +13,7 @@ import { ProgressRing } from "@/components/ui/progress-ring";
 import { useSyncStatus } from "@/components/local-sync";
 import { DayCard, cookingFor } from "@/components/plan/day-card";
 import { PlanHouseholdProvider, type PlanHousehold } from "@/components/plan/plan-context";
+import { TodaySkeleton } from "@/components/skeletons";
 
 const RECIPES_FOR_GOOD_PLAN = 10;
 
@@ -38,11 +39,7 @@ export function TodayView({
   }, [sync.ready, serverHousehold]);
 
   if (!view || (!sync.ready && view.recipeCount === 0)) {
-    return (
-      <div className="flex justify-center py-24 text-muted">
-        <Loader2 className="size-6 animate-spin" />
-      </div>
-    );
+    return <TodaySkeleton />;
   }
 
   const household = { ...serverHousehold, ...(view.household ?? {}) } as PlanHousehold;
@@ -56,7 +53,7 @@ export function TodayView({
 
   return (
     <PlanHouseholdProvider value={household}>
-    <>
+    <div className="animate-appear">
       <header className="mb-5 flex items-center justify-between gap-3 pt-2">
         <div className="min-w-0">
           <p className="text-sm font-medium text-muted first-letter:uppercase">{todayLabel}</p>
@@ -151,7 +148,7 @@ export function TodayView({
           </Card>
         ) : null}
       </div>
-    </>
+    </div>
     </PlanHouseholdProvider>
   );
 }

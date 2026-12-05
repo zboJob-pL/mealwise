@@ -9,7 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#faf7f3",
+    // kolor ekranu startowego na Androidzie, taki sam jak obrazki startowe iPhone'a
+    background_color: "#ff6a2b",
     theme_color: "#ff6a2b",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },

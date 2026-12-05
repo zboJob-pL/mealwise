@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CalendarDays, ChefHat, History, Loader2, Sparkles } from "lucide-react";
+import { CalendarDays, ChefHat, History, Sparkles } from "lucide-react";
 import { addDays, dateRange, diffDays, formatDayPL, todayPL } from "@/lib/dates";
 import { ensureStoredSnacks, loadLocalPlanView } from "@/lib/local/plan";
 import { usePhotoUrls } from "@/lib/local/photos";
@@ -17,6 +17,7 @@ import { useSyncStatus } from "@/components/local-sync";
 import { DayCard, cookingFor } from "./day-card";
 import { PlanGenerator } from "./plan-generator";
 import { PlanHouseholdProvider, type PlanHousehold } from "./plan-context";
+import { PlanSkeleton } from "@/components/skeletons";
 
 const MIN_RECIPES = 5;
 const PAST_DAYS = 7;
@@ -43,14 +44,7 @@ export function PlanView({
   }, [sync.ready, serverHousehold]);
 
   if (!view || (!sync.ready && view.entries.length === 0 && view.recipeCount === 0)) {
-    return (
-      <>
-        <PageHeader title={showPast ? "Poprzednie dni" : "Plan"} />
-        <div className="flex justify-center py-16 text-muted">
-          <Loader2 className="size-6 animate-spin" />
-        </div>
-      </>
-    );
+    return <PlanSkeleton title={showPast ? "Poprzednie dni" : "Plan"} />;
   }
 
   const household = { ...serverHousehold, ...(view.household ?? {}) } as PlanHousehold;
@@ -77,7 +71,7 @@ export function PlanView({
 
   return (
     <PlanHouseholdProvider value={household}>
-    <>
+    <div className="animate-appear">
       <PageHeader
         title={showPast ? "Poprzednie dni" : "Plan"}
         subtitle={range}
@@ -206,7 +200,7 @@ export function PlanView({
           </Link>
         </div>
       )}
-    </>
+    </div>
     </PlanHouseholdProvider>
   );
 }
