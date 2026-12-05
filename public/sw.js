@@ -1,6 +1,8 @@
 // Mealwise service worker: szybkie ładowanie i podstawowy tryb offline.
 // - statyczne zasoby Next.js: cache-first (mają hasz w nazwie)
-// - strony: network-first, przy braku sieci ostatnia zapisana wersja albo /offline
+// - ekrany czytające dane z bazy w telefonie (Dziś, Plan, Lista, Przepisy): od razu zapisana wersja,
+//   a świeża pobierana w tle (start aplikacji nie czeka na serwer)
+// - pozostałe strony: network-first, przy braku sieci ostatnia zapisana wersja albo /offline
 // Zapytania do Supabase i akcje serwerowe (POST) nie są cache'owane.
 const VERSION = "v2";
 const STATIC_CACHE = `mealwise-static-${VERSION}`;
@@ -54,6 +56,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  if (request.mode === "navigate" && SHELL_PAGE.test(url.pathname)) {
+    event.respondWith(shellFirst(event, request, url));
+    return;
+  }
+
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
@@ -74,6 +81,51 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Ekrany, których treść pochodzi z lokalnej bazy (serwer podaje tylko szkielet i dane konta).
+// Bez tego każde otwarcie aplikacji czekało na funkcję Vercela (zimny start), sesję i zapytanie do Supabase.
+const SHELL_PAGE = /^\/(plan|lista|przepisy(\/[0-9a-f-]{36})?)?$/i;
+
+async function shellFirst(event, request, url) {
+  const cache = await caches.open(PAGE_CACHE);
+  const cached = await cache.match(request);
+  // odczyt przed oddaniem strony przeglądarce (potem treść odpowiedzi jest już zużyta)
+  const oldBuild = cached ? cached.clone().text().then(buildId) : null;
+  const network = fetch(request).then(async (res) => {
+    if (res.ok) {
+      const fresh = res.clone();
+      const newBuild = buildId(await fresh.clone().text());
+      await cache.put(request, fresh);
+      // nowa wersja aplikacji: zapisana strona wskazuje stare pliki JS, więc strona może się przeładować
+      const old = await oldBuild;
+      if (old && newBuild && old !== newBuild) await notify(url, "update");
+    } else if (res.type === "opaqueredirect") {
+      // serwer przekierowuje (np. sesja wygasła albo brak gospodarstwa): nie pokazuj już zapisanej strony
+      await cache.delete(request);
+      if (cached) await notify(url, "redirect");
+    }
+    return res;
+  });
+  if (!cached) {
+    return network.catch(async () => (await sameShape(url)) || (await caches.match(OFFLINE_URL)) || Response.error());
+  }
+  event.waitUntil(network.catch(() => {}));
+  return cached;
+}
+
+// Next.js zapisuje identyfikator wersji w danych strony jako "b":"…".
+function buildId(html) {
+  const m = html.match(/\\?"b\\?":\\?"([^"\\]+)/);
+  return m ? m[1] : null;
+}
+
+async function notify(url, reason) {
+  const windows = await self.clients.matchAll({ type: "window" });
+  for (const client of windows) {
+    const u = new URL(client.url);
+    if (u.pathname === url.pathname && u.search === url.search) client.postMessage({ type: "mw-page", reason });
+  }
+}
 
 // Przepis (także dodany bez internetu) czyta dane z bazy w telefonie, a id bierze z adresu,
 // więc bez sieci wystarczy zapisana strona dowolnego innego przepisu.
